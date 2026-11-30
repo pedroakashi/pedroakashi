@@ -813,26 +813,26 @@ Lambda que transforma as curvas capturadas no XML de curvas do Murex, **no forma
 
 Erros voltam em `batchItemFailures`: só a mensagem que falhou volta para a fila.
 
-**Configuração das 3 curvas (`curvas_murex.json`):**
+**Configuração das 3 curvas (`curvas_murex.json`):** segundo o Alex, o XML das 3 curvas é igual ao da ITLUP; só muda o nome do `generator`.
 
-| Código | Curva | Status |
-|---|---|---|
-| 6475 | `ITLUP_KLm0_RM01` | completa (UYU / Dep.Gen. / UYU ITLUP CURVE), gera o XML |
-| 6464 | `CUD_KLm0_RM01` | **pendente**: falta `currency`, `type` e `generator` (Alex) |
-| 6453 | `CUI_KLm0_RM01` | **pendente**: falta `currency`, `type` e `generator` (Alex) |
+| Código | Curva | currency / type | generator |
+|---|---|---|---|
+| 6475 | `ITLUP_KLm0_RM01` | UYU / Dep.Gen. | `UYU ITLUP CURVE` ✅ gera o XML |
+| 6464 | `CUD_KLm0_RM01` | UYU / Dep.Gen. | **pendente** (nome com o Alex) |
+| 6453 | `CUI_KLm0_RM01` | UYU / Dep.Gen. | **pendente** (nome com o Alex) |
 
-Enquanto uma curva estiver pendente, ela dá o erro "configuração Murex pendente" e não gera arquivo. Quando o Alex passar os valores, é só preencher o JSON, sem mudar o código.
+Enquanto o generator estiver pendente, a curva dá o erro "configuração Murex pendente" e não gera arquivo. Quando o Alex passar o nome, é só preencher o JSON, sem mudar o código.
 
-**Rótulo do vencimento:** usa o campo `vertice`, se a API mandar. Se não mandar, converte o prazo em dias:
+**Rótulo do vencimento (convenção de mercado, conforme o Alex):** o pilar recebe o nome do prazo-padrão mais próximo, mesmo que, em dias corridos, caia um pouco antes ou depois. O prazo "certo" pode ser 30D, mas o costume é chamar o pilar de 1M.
 
 | Prazo em dias | Rótulo |
 |---|---|
-| até 1 | `O/N` |
-| múltiplo de 360 ou de 365 | anos (`1Y` … `8Y`) |
-| múltiplo de 30 | meses (`1M`, `2M`, `3M`, `6M`) |
-| outros | dias (`45D`) |
+| até 3 (O/N de sexta para segunda) | `O/N` |
+| 360 a 365 por ano, com folga de 7 dias | anos (`1Y` … `8Y`) |
+| perto de um mês (≈30,4 dias × n), com folga de 4 dias | meses (`1M` … `11M`); ex.: 28, 30 ou 31 dias viram `1M` |
+| fora desses padrões | dias (ex.: `45D`) |
 
-A regra é provisória: confirmar com o Alex.
+Se a API mandar o rótulo pronto (campo `vertice`), ele é normalizado: `30D` vira `1M`, `90D` vira `3M`, `12M` vira `1Y` e `ON` vira `O/N`. Se dois pilares caírem no mesmo rótulo, a curva dá erro de vencimento repetido, em vez de gerar um XML errado.
 
 **Instalar:** `pip install -r requirements.txt` (o `boto3` já vem no runtime da Lambda).
 
@@ -846,8 +846,7 @@ A regra é provisória: confirmar com o Alex.
 Os XMLs saem na pasta `saida`. Se o pip estiver bloqueado, o teste usa substitutos locais.
 
 **Pendente:**
-- `currency`, `type` e `generator` da CUD e da CUI.
-- Regra dias → rótulo.
+- Nome do `generator` da CUD e da CUI.
 - `TODAY` × data real no reprocessamento.
 - Destino final (EFS ou API on-premises).
 - SQS de curvas.
@@ -1023,6 +1022,7 @@ def obter_template():
 """
 import json
 import os
+import re
 import xml.dom.minidom
 from decimal import Decimal, InvalidOperation
 from xml.sax.saxutils import escape, quoteattr
@@ -1060,23 +1060,46 @@ def obter_config_murex(codigo_curva):
     return config
 
 
+# Rótulo do vencimento (convenção de mercado, conforme o Alex): o pilar ganha o nome do prazo-padrão
+# mais próximo, mesmo que em dias corridos ele caia um pouco antes ou depois.
+# Ex.: 28, 30 ou 31 dias -> "1M" (e não "30D"); 360 ou 365 dias -> "1Y".
+DIAS_MES = Decimal("30.4375")          # 365,25 / 12
+TOLERANCIA_ON = 3                      # O/N pode cair numa sexta e vencer na segunda (3 dias)
+TOLERANCIA_MES = 4                     # dias de folga para chamar de nM
+TOLERANCIA_ANO = 7                     # dias de folga para chamar de nY (base 360 ou 365)
+
+
+def rotulo_por_dias(dias):
+    if dias <= TOLERANCIA_ON:
+        return "O/N"
+    anos = round(dias / Decimal("362.625"))
+    if anos >= 1 and min(abs(dias - 360 * anos), abs(dias - Decimal("365.25") * anos)) <= TOLERANCIA_ANO:
+        return f"{anos}Y"
+    meses = round(dias / DIAS_MES)
+    if 1 <= meses <= 11 and abs(dias - DIAS_MES * meses) <= TOLERANCIA_MES:
+        return f"{meses}M"
+    return f"{dias}D"                  # prazo fora do padrão: mantém em dias (ex.: 45D)
+
+
 def rotulo_vencimento(pilar, campo_prazo, campo_vertice):
     """Rótulo do vencimento no padrão do Murex: O/N, 1M, 2M, 3M, 6M, 1Y, 2Y...
-    Se o IM8 já mandar o rótulo (campo CAMPO_VERTICE), usa ele. Senão, converte os dias.
-    PROVISÓRIO: a regra dias -> rótulo precisa ser confirmada com o Alex / resposta real do IM8."""
-    rotulo = str(pilar.get(campo_vertice) or "").strip()
+    Se o IM8 mandar o rótulo (campo CAMPO_VERTICE), ele é normalizado: "30D" vira "1M", "12M" vira "1Y", "ON" vira "O/N".
+    Se não mandar, o rótulo sai do prazo em dias (campo CAMPO_PRAZO)."""
+    original = str(pilar.get(campo_vertice) or "").strip()
+    rotulo = original.upper().replace(" ", "")
     if rotulo:
-        return rotulo
-    dias = int(_numero(pilar.get(campo_prazo), campo_prazo))
-    if dias <= 1:
-        return "O/N"
-    if dias % 360 == 0:
-        return f"{dias // 360}Y"
-    if dias % 365 == 0:
-        return f"{dias // 365}Y"
-    if dias % 30 == 0:
-        return f"{dias // 30}M"
-    return f"{dias}D"
+        if rotulo in ("ON", "O/N", "O-N"):
+            return "O/N"
+        m = re.fullmatch(r"(\d+)([DWMY])", rotulo)
+        if not m:
+            return original                                # formato desconhecido: usa como veio
+        n, unidade = int(m.group(1)), m.group(2)
+        if unidade == "D":
+            return rotulo_por_dias(n)
+        if unidade == "M" and n % 12 == 0:
+            return f"{n // 12}Y"
+        return f"{n}{unidade}"
+    return rotulo_por_dias(int(_numero(pilar.get(campo_prazo), campo_prazo)))
 
 
 def montar_bloco_curva(curva, pilares):
@@ -1126,17 +1149,17 @@ def gerar_xml(template, curva, pilares):
 
 ```json
 {
-  "_comentario": "Configuração Murex por código da curva (IM8): currency/type/generator vão no XML (rtsh:currency, rtsh:type, rtsh:generator). Escopo: CUD, CUI e ITLUP. Só a ITLUP veio no exemplo do Alex; preencher CUD e CUI com ele (null = pendente: a curva dá erro até ser preenchida).",
+  "_comentario": "Configuração Murex por código da curva (IM8): currency/type/generator vão no XML (rtsh:currency, rtsh:type, rtsh:generator). Escopo: CUD, CUI e ITLUP. Segundo o Alex, o XML das 3 curvas é igual ao da ITLUP e só o nome do generator muda. Generator null = pendente: a curva dá erro até ser preenchido.",
   "6464": {
     "nome_curva": "CUD_KLm0_RM01",
-    "currency": null,
-    "type": null,
+    "currency": "UYU",
+    "type": "Dep.Gen.",
     "generator": null
   },
   "6453": {
     "nome_curva": "CUI_KLm0_RM01",
-    "currency": null,
-    "type": null,
+    "currency": "UYU",
+    "type": "Dep.Gen.",
     "generator": null
   },
   "6475": {

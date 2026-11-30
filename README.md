@@ -1,3 +1,7 @@
+só o nome do generator deveria mudar, ou talvez de alguns vertices se eles colocam 30D no lugar de 1M (o prazo certo é 30D, mas o costume e de chamar o pilar 1M até se por baixo avança de 30D), mas não vai fugir muito diss
+ 
+
+
 # Lambdas de Curvas — IM8 → Murex Uruguai
 
 Duas Lambdas no padrão das de preços (`obterdadospreco` / `enviardadospreco`), com escopo de 3 curvas: CUD (6464), CUI (6453) e ITLUP (6475).

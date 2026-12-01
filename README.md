@@ -1,6 +1,23 @@
-só o nome do generator deveria mudar, ou talvez de alguns vertices se eles colocam 30D no lugar de 1M (o prazo certo é 30D, mas o costume e de chamar o pilar 1M até se por baixo avança de 30D), mas não vai fugir muito diss
- 
+import os
 
+# Curvas do escopo Murex Uruguai (definidas com o Alex em 27/11/2026). Pode ser sobrescrito pela variável CURVAS_PERMITIDAS.
+CURVAS_PADRAO = {
+    "6464": "CUD_KLm0_RM01",
+    "6453": "CUI_KLm0_RM01",
+    "6475": "ITLUP_KLm0_RM01",
+}
+
+
+def curvas_permitidas():
+    valor = os.getenv("CURVAS_PERMITIDAS")
+    if valor:
+        # aceita vírgula, ponto e vírgula ou barra: 6464;6453;6475 (a linha de variáveis do StackSpot já usa vírgula)
+        return {c.strip() for c in valor.replace(";", ",").replace("|", ",").split(",") if c.strip()}
+    return set(CURVAS_PADRAO)
+
+
+def esta_no_escopo(codigo_curva):
+    return str(codigo_curva).strip() in curvas_permitidas()
 
 # Lambdas de Curvas — IM8 → Murex Uruguai
 

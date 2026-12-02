@@ -1,5 +1,13 @@
-https://curvas-v1-distribuiprecoscorporativos.api-sp.dev.aws.cloud.ihf/curvas/v1/cadastrocurvas?NomCurv=ITLUP_KLm0_RM01&ApenasUltimaVersao=true
-
+{
+  "url_sts_des": "https://des-sts-int.mbi.cloud.ihf/api/oauth/token",
+  "url_curvas_des": "https://curvas-v1-distribuiprecoscorporativos.api-sp.dev.aws.cloud.ihf/curvas/v1",
+  "url_governada_des": "",
+  "apigw_id_des": "d3jy2ds9a9",
+  "client_id_des": "",
+  "client_secret_des": "",
+  "curva": "ITLUP_KLm0_RM01",
+  "data": "20261201"
+}
 
 
 

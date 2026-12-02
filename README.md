@@ -1,30 +1,4 @@
-
-
-
-Bom dia, Well, tudo bem?
-
-Estou conversando com o João Paulo, que está atendendo a RITM8326604, para liberar o acesso às APIs de curvas.
-
-Como não era para usar a mesma credencial de preços e eu não encontrei nenhuma aplicação de curvas no Portal de Credenciais, acabei criando uma: lambdacurva (sigla MX3, Sigla App MX3-L1041). Pela orientação da Rebeca, não era preciso liberar todos os ambientes de uma vez, e os demais poderiam ser pedidos depois em novos chamados. Por isso, mandei ao João Paulo só os client IDs de DEV e HOM.
-
-Só que ele me informou que precisa também do client ID de PROD, senão o acesso vai ser barrado quando formos para produção. O problema é que não estou conseguindo criar a credencial de PROD: ao tentar promover, aparece um bloqueio.
-
-Você conseguiria me ajudar com isso? Pode ser promovendo essa aplicação para PROD, criando uma nova ou, se já existir uma aplicação de curvas que eu não encontrei no portal, me passando para eu enviar ao João Paulo.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+https://curvas-v1-distribuiprecoscorporativos.api-sp.dev.aws.cloud.ihf/curvas/v1/cadastrocurvas?NomCurv=ITLUP_KLm0_RM01&ApenasUltimaVersao=true
 
 
 

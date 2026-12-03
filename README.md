@@ -1,3 +1,13 @@
+
+Oi, Jorge! O chamado foi resolvido, mas ainda não consegui validar o acesso: a chamada à API de curvas continua retornando 403.
+
+Estou com um problema para associar os scopes de curvas ao client ID. O link de associação da documentação não abre para mim, e já mandei mensagem para o El para tentar resolver.
+
+Ainda não sei se o 403 é por causa dos scopes ou se ficou algo pendente no próprio chamado. Assim que tiver retorno do El, te aviso.
+
+
+
+
 # Obter Dados Curvas (`obterdadoscurva`)
 
 Lambda que captura as curvas do IM8 e envia para a Lambda de gravar dados Murex. Segue o *Guia de Captura de Curvas IM8 v1.0* e o padrão da `obterdadospreco`: `requests` (com retry), `loguru` (logs em JSON), `boto3` (Secrets Manager e SQS), credencial no `InfraSecretsMX3` e token no STS.

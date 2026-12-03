@@ -1,5 +1,4 @@
-3f2b8c1e-7d4a-4f6b-9a2e-1c5d8e7f9a01
-
+https://curvas-v1-distribuiprecoscorporativos.api-sp.dev.aws.cloud.ihf/curvas/v1/pontoscurvas/ITLUP_KLm0_RM01?data_execucao=20261202
 
 
 import os

@@ -1,6 +1,8 @@
+Olá, Mathias, tudo bem?
 
+Estou com um problema no acesso às APIs de curvas e falei com o João Paulo, que me orientou a falar com você, já que foi você quem atendeu o meu chamado (RITM8326604).
 
-
+O client ID appid-48cdb519-172e-4285-9129-db4c4b7013dd (aplicação lambdacurva, sigla MX3; client ID de DEV b0dfd2ba-166c-4dde-864d-52fbc654824e) já foi associado ao produto/consumer da API curvas-v1-distribuiprecoscorporativos em DEV? Estamos recebendo HTTP 403 mesmo com token válido emitido pelo STS.
 
 
 

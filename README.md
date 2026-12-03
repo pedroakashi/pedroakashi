@@ -1,3 +1,26 @@
+
+{
+  "PK": "CURVE#6475#20261202",
+  "SK": "EVENT#2026-12-02T18:05:00Z",
+  "curveCode": "6475",
+  "curveName": "ITLUP_KLm0_RM01",
+  "executionDate": "20261202",
+  "status": "RECEIVED",
+  "correlationId": "teste-manual-pedro",
+  "attempts": 1
+}
+
+
+
+
+
+
+
+
+
+
+
+
 # Alteração do escopo de curvas — arquivos alterados
 
 O escopo deixou de ser só CUD, CUI e ITLUP e passou a ser **todas as curvas da tabela do Guia de Implementação v1.0 (seção 14)**.

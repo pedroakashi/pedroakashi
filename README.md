@@ -1,5 +1,27 @@
 
 {
+  "PK": {"S": "CURVE#6475#20261202"},
+  "SK": {"S": "EVENT#2026-12-02T18:05:00Z"},
+  "curveCode": {"S": "6475"},
+  "curveName": {"S": "ITLUP_KLm0_RM01"},
+  "executionDate": {"S": "20261202"},
+  "status": {"S": "RECEIVED"},
+  "correlationId": {"S": "teste-manual-pedro"},
+  "attempts": {"N": "1"}
+}
+
+
+
+
+
+
+
+
+
+
+{"PK": "CURVE#6475#20261202", "SK": "EVENT#2026-12-02T18:05:00Z", "status": "RECEIVED"}
+
+{
   "PK": "CURVE#6475#20261202",
   "SK": "EVENT#2026-12-02T18:05:00Z",
   "curveCode": "6475",

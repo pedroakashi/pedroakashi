@@ -1,20 +1,10 @@
-
-Oi, Jorge! O chamado foi resolvido, mas ainda não consegui validar o acesso: a chamada à API de curvas continua retornando 403.
-
-Estou com um problema para associar os scopes de curvas ao client ID. O link de associação da documentação não abre para mim, e já mandei mensagem para o El para tentar resolver.
-
-Ainda não sei se o 403 é por causa dos scopes ou se ficou algo pendente no próprio chamado. Assim que tiver retorno do El, te aviso.
-
-
-
-
 # Obter Dados Curvas (`obterdadoscurva`)
 
 Lambda que captura as curvas do IM8 e envia para a Lambda de gravar dados Murex. Segue o *Guia de Captura de Curvas IM8 v1.0* e o padrão da `obterdadospreco`: `requests` (com retry), `loguru` (logs em JSON), `boto3` (Secrets Manager e SQS), credencial no `InfraSecretsMX3` e token no STS.
 
 **Escopo (definido com o Alex):** CUD `CUD_KLm0_RM01` (6464), CUI `CUI_KLm0_RM01` (6453) e ITLUP `ITLUP_KLm0_RM01` (6475). Outras curvas que chegarem são marcadas como `IGNORADA`, sem chamar a API.
 
-**Fluxo:** evento do Connector (Kafka) → valida e filtra as 3 curvas → credenciais (`InfraSecretsMX3`) → token (STS) → `cadastrocurvas` (tipo e convenção de prazo, ex.: `DC - 360`) → pontos (`pontoscurvas` com `filtro_vertices=true`, ou `pontotransferencias`) → mantém só os vértices (`indicadorVertice = 1`), calcula o Fator = 100000 / PU → SQS de curvas.
+**Fluxo:** evento do Connector (Kafka) → valida e filtra as 3 curvas → credenciais (`InfraSecretsMX3`) → token (STS) → `cadastrocurvas` (tipo e convenção de prazo, ex.: `DC - 360`) → pontos (`pontoscurvas` com `filtro_vertices=true`, ou `pontotransferencias`) → mantém só os vértices (`indicadorVertice = 1`), calcula o Fator = 100000 / PU → guarda JSON bruto, hash e pilares no DynamoDB → publica na SQS uma mensagem leve com as chaves do registro (PK/SK).
 
 **Formato dos pontos (documentação IM8):** a API devolve **PU** (`valorPonto`), não taxa. Cada pilar enviado para a gravação tem `data_vencimento`, `dias_corridos`, `dias_uteis`, `pu` e `fator`. A conversão para taxa (%) é feita na Lambda de gravação.
 
@@ -41,6 +31,10 @@ Se o pip estiver bloqueado, os testes usam substitutos locais. Instalar: `pip in
 | `FILTRO_VERTICES` | padrão `true`: pede à API só os vértices (`filtro_vertices=true`) |
 | `ACCEPT_ENCODING` | padrão `gzip`. A página de pontos pricing cita `br`; para usar, instale também o pacote `brotli` |
 | `FILA_CURVAS_URL` | URL da SQS de curvas (vazio = só registra no log) |
+| `TABLE_NAME` | tabela do DynamoDB (`murex-curves-capture-dev`); vazio = desligado; `local` = arquivo JSON (só teste) |
+| `TABLE_PK` / `TABLE_SK` | nomes das chaves da tabela (padrão `PK` e `SK`) |
+| `RAW_PAYLOAD_MAX_BYTES` | tamanho máximo do `rawPayload` guardado no item (padrão 300000) |
+| `TTL_DIAS` | opcional: grava `ttl` = agora + N dias (só se aprovado) |
 | `LOG_JSON` | `true` na AWS; `false` deixa o log legível no teste local |
 
 ## Acesso à API de curvas (pré-requisitos da documentação)
@@ -57,6 +51,59 @@ Headers enviados (documentação de curvas): `Authorization: Bearer`, `x-itau-ap
 | `GET /curvas/v1/pontoscurvas/{nome_curva}` | `data_execucao=yyyymmdd` (obrigatório) e `filtro_vertices=true` |
 | `GET /curvas/v1/pontotransferencias` | `codigocurva` (int) e `dataexecucaocurva=yyyy-mm-dd`; sem `horaexecucaocurva` = última curva do dia |
 
+## Persistência no DynamoDB (`controle_service.py`)
+
+Segue o **Guia de Implementação v1.0, seção 7 (modelo proposto)**. O mesmo `controle_service.py` está nas duas Lambdas.
+
+**Tabela:** `murex-curves-capture-{ambiente}` (ex.: `murex-curves-capture-dev`), variável `TABLE_NAME`. Chaves:
+
+| Chave | Valor | Exemplo |
+|---|---|---|
+| `PK` (String, partition) | `CURVE#<curveCode>#<executionDate>` | `CURVE#6475#20261202` |
+| `SK` (String, sort) | `EVENT#<data_inclusao do evento>` | `EVENT#2026-12-02T18:05:00Z` |
+
+Cada evento (versão) da curva vira um item. Atributos do item:
+
+| Atributo | Conteúdo |
+|---|---|
+| `curveCode` / `curveName` / `curveType` / `executionDate` | identificação da curva |
+| `conventionPrazo` | convenção do cadastro (ex.: `DC - 360`), usada na conversão PU → taxa |
+| `status` | `RECEIVED`, `CAPTURING`, `CAPTURED`, `QUEUED`, `TRANSFORMING`, `DELIVERED`, `ERROR` (+ `DUPLICATE`) |
+| `sourceEvent` | evento normalizado do Kafka |
+| `rawPayload` | JSON bruto da API de pontos (se passar de `RAW_PAYLOAD_MAX_BYTES`, padrão 300 KB, não é guardado e gera aviso; o guia pede decidir S3 depois de medir o maior payload real) |
+| `payloadHash` | SHA-256 do payload, para deduplicação e integridade |
+| `pillars` | os vértices normalizados (vencimento, dias, PU, fator), lidos pela gravação |
+| `templateVersion` / `deliveredFile` / `deliveredFileHash` | gravados pela gravação no `DELIVERED` |
+| `correlationId` | rastreabilidade ponta a ponta |
+| `attempts` / `lastError` | operação e suporte |
+| `createdAt` / `updatedAt` | timestamps UTC |
+| `ttl` | só se `TTL_DIAS` for preenchida (guia: "se aprovada") |
+
+**Fluxo de status:**
+
+| Etapa | Lambda | Status |
+|---|---|---|
+| Evento válido e no escopo | captura | `RECEIVED` |
+| Consultando a API | captura | `CAPTURING` |
+| JSON bruto, hash e pilares guardados | captura | `CAPTURED` |
+| Mensagem leve (`pk` + `sk`) publicada na SQS | captura | `QUEUED` |
+| Gravação leu o item e está montando o XML | gravação | `TRANSFORMING` |
+| XML entregue | gravação | `DELIVERED` |
+| Falha em qualquer etapa | as duas | `ERROR` (+ `lastError`, `attempts`) |
+
+**Idempotência:**
+- **Evento repetido** (mesma curva, data e `data_inclusao` já `QUEUED`/`TRANSFORMING`/`DELIVERED`): a captura ignora, sem chamar a API.
+- **Republicação idêntica** (novo evento, mas o `payloadHash` é igual ao de uma versão já `DELIVERED`): status `DUPLICATE` (com `duplicateOf`) e nada é enviado para a fila.
+- **Mensagem repetida na SQS** de um item já `DELIVERED`: a gravação ignora (`JA_ENTREGUE`).
+- Um item `DELIVERED` nunca volta para outro status.
+- Item em `ERROR` é reprocessado quando o evento chega de novo.
+
+**Sem `TABLE_NAME`** (tabela ainda não criada), a persistência fica desligada e a mensagem da SQS leva a curva e os pilares completos, como antes. Falha no DynamoDB nunca derruba a Lambda: gera aviso no log.
+
+**Teste local:** os `teste_local.py` usam `TABLE_NAME=local`, que grava em `controle_local.json` (na pasta da captura) no lugar do DynamoDB. No fluxo completo, a captura grava o item e a gravação lê dele. Rodando a captura de novo, a curva entregue aparece como evento repetido.
+
+**Para pedir ao Well:** tabela `murex-curves-capture-dev` com `PK` (String) + `SK` (String), on-demand, e as permissões abaixo nas roles.
+
 ## Deploy em dev (StackSpot)
 
 | Input do plugin `infraestrutura-aws-lambda` | Valor |
@@ -67,12 +114,12 @@ Headers enviados (documentação de curvas): `Authorization: Bearer`, `x-itau-ap
 | memory_size / timeout | `256` / `100` (igual ao padrão) |
 | layers | `cloudsec-itau-ca-bundle-lambda-layer` (**obrigatória**: certificado em `/opt/certs/ca_bundle.crt`) + Datadog, igual à `obterdadospreco` |
 | VPC (`aws-vpc-conn`) | `vpc-product-mx3` (precisa alcançar `*.mbi.cloud.ihf` e `*.aws.cloud.ihf`) |
-| role (`aws-iam-role-conn`) | `<PENDENTE>` (ver 3.3) |
+| role (`aws-iam-role-conn`) | `<PENDENTE>` (ver Permissões) |
 | bibliotecas | `requests` e `loguru` do `requirements.txt` |
 
 **environment_variables (desenvolvimento):**
 ```
-AWS_REGION_NAME=sa-east-1,SECRET_MANAGER_NAME=InfraSecretsMX3,AWS_LAMBDA_CLIENT_ID=<PENDENTE>,AWS_LAMBDA_SECRET_ID=<PENDENTE>,URLSts=https://des-sts-int.mbi.cloud.ihf,URL_IM8_CURVAS=https://curvas-v1-distribuiprecoscorporativos.api-sp.dev.aws.cloud.ihf,CA_CERT_PATH=/opt/certs/ca_bundle.crt,CURVAS_PERMITIDAS=6464;6453;6475,FILTRO_VERTICES=true,ACCEPT_ENCODING=gzip,FILA_CURVAS_URL=<PENDENTE>,LOG_JSON=true
+AWS_REGION_NAME=sa-east-1,SECRET_MANAGER_NAME=InfraSecretsMX3,AWS_LAMBDA_CLIENT_ID=<PENDENTE>,AWS_LAMBDA_SECRET_ID=<PENDENTE>,URLSts=https://des-sts-int.mbi.cloud.ihf,URL_IM8_CURVAS=https://curvas-v1-distribuiprecoscorporativos.api-sp.dev.aws.cloud.ihf,CA_CERT_PATH=/opt/certs/ca_bundle.crt,CURVAS_PERMITIDAS=6464;6453;6475,FILTRO_VERTICES=true,ACCEPT_ENCODING=gzip,FILA_CURVAS_URL=<PENDENTE>,TABLE_NAME=murex-curves-capture-dev,LOG_JSON=true
 ```
 - `AWS_LAMBDA_CLIENT_ID` / `AWS_LAMBDA_SECRET_ID`: **nomes das chaves** dentro do `InfraSecretsMX3` onde ficará a credencial de curvas (não é o valor da credencial).
 - `FILA_CURVAS_URL` vazia não quebra: a Lambda só registra no log que não enviou. Dá para fazer o primeiro deploy sem a fila.
@@ -91,6 +138,8 @@ Sempre com o ARN do recurso específico, nunca `*`.
 | gravação | `elasticfilesystem:ClientMount`, `elasticfilesystem:ClientWrite` | EFS do Murex (se `DESTINO=efs`) |
 | gravação | `s3:PutObject` | bucket de saída (se `DESTINO=s3`) |
 | gravação | `s3:GetObject` | bucket de templates (só se `TEMPLATES_BUCKET` for usado) |
+| captura | `dynamodb:GetItem`, `dynamodb:UpdateItem`, `dynamodb:Query` | tabela `murex-curves-capture-{ambiente}` |
+| gravação | `dynamodb:GetItem`, `dynamodb:UpdateItem` | tabela `murex-curves-capture-{ambiente}` |
 | as duas | `kms:Decrypt` | chave KMS do segredo / da fila, se forem criptografados |
 | as duas | logs e VPC (ENI) | normalmente já vem no template do time |
 
@@ -115,12 +164,19 @@ loguru>=0.7
 """
 obterdadoscurva — Lambda de captura de curvas do IM8 (mesmo padrão da obterdadospreco).
 
-Fluxo: evento do Connector -> valida a curva -> filtra as curvas do escopo (CUD, CUI, ITLUP) -> credenciais (InfraSecretsMX3) -> token (STS)
-       -> cadastrocurvas (tipo e convenção de prazo) -> pontos na API de curvas -> mantém só os vértices (pilares)
-       -> envia curva + pilares para a SQS de curvas (Lambda de gravar dados).
+Fluxo (Guia de Implementação v1.0, seção 3, passos 3 a 8):
+  evento do Connector -> valida e filtra as curvas do escopo (CUD, CUI, ITLUP)
+  -> idempotência no DynamoDB (mesma curva/data/versão já enfileirada = evento repetido, ignora)   [RECEIVED]
+  -> credenciais (InfraSecretsMX3) -> token (STS)                                                  [CAPTURING]
+  -> cadastrocurvas (tipo e convenção de prazo) -> pontos (pricing ou transfer) -> só os vértices
+  -> guarda JSON bruto, hash e pilares no DynamoDB                                                 [CAPTURED]
+  -> publica na SQS uma mensagem LEVE com as chaves do registro (PK/SK)                            [QUEUED]
+
+Sem TABLE_NAME (DynamoDB desligado), a mensagem da SQS leva a curva e os pilares completos.
 """
 import uuid
 
+import controle_service as controle
 from credentials_service import obtain_client_credentials
 from curva_event_model import CurvaEventModel, EventoInvalido
 from curvas_escopo import esta_no_escopo
@@ -137,10 +193,10 @@ def lambda_handler(event, context):
     correlation_id = str(uuid.uuid1())
     logger.configure(extra={"correlation_id": correlation_id, "aws_request_id": request_id})
     registros = event if isinstance(event, list) else [event]
-    logger.info("Início da lambda ObterDadosCurvas.", total_eventos=len(registros))
+    logger.info("Início da lambda ObterDadosCurvas.", total_eventos=len(registros),
+                dynamodb="ligado" if controle.habilitado() else "desligado")
 
-    # 1) Valida e filtra antes de qualquer chamada: o tópico traz todas as curvas do IM8,
-    #    mas só as do escopo (CUD, CUI, ITLUP) seguem. As demais não geram chamada à API.
+    # 1) Valida, filtra o escopo e checa idempotência antes de qualquer chamada externa.
     resultados, curvas = [], []
     for elemento in registros:
         try:
@@ -153,18 +209,35 @@ def lambda_handler(event, context):
             logger.info("Curva fora do escopo, ignorada.", codigo_curva=curva.codigo_curva, nome_curva=curva.nome_curva)
             resultados.append({"codigo_curva": curva.codigo_curva, "nome_curva": curva.nome_curva, "status": "IGNORADA"})
             continue
-        curvas.append(curva)
+
+        pk, sk = controle.chave(curva.codigo_curva, curva.data_liberacao, curva.data_inclusao)
+        existente = controle.obter(pk, sk)
+        if existente and existente.get("status") in controle.JA_ENFILEIRADA:
+            logger.info("Evento repetido: curva já processada, ignorada.", pk=pk, sk=sk, status=existente.get("status"))
+            resultados.append({"codigo_curva": curva.codigo_curva, "nome_curva": curva.nome_curva,
+                               "status": "DUPLICADA", "pk": pk, "sk": sk})
+            continue
+        controle.atualizar(pk, sk, controle.RECEIVED, correlation_id, contar_tentativa=True, campos={
+            "curveCode": curva.codigo_curva, "curveName": curva.nome_curva, "executionDate": curva.data_liberacao,
+            "sourceEvent": curva.to_dict()})
+        curvas.append((curva, pk, sk))
 
     if not curvas:
-        logger.info("Nenhuma curva do escopo no lote.", total=len(resultados))
+        logger.info("Nenhuma curva para capturar no lote.", total=len(resultados))
         return {"correlation_id": correlation_id, "resultados": resultados}
 
-    # 2) Credenciais e token só quando há curva do escopo para buscar.
-    credentials_model = obtain_client_credentials()
-    sts_token = StsService().obtain_sts_token(credentials_model)
+    # 2) Credenciais e token só quando há curva para capturar.
+    try:
+        credentials_model = obtain_client_credentials()
+        sts_token = StsService().obtain_sts_token(credentials_model)
+    except Exception as e:
+        for curva, pk, sk in curvas:
+            controle.atualizar(pk, sk, controle.ERROR, correlation_id, erro=f"credencial/token: {e!r}"[:500])
+        raise
     im8_service = Im8CurvasService(correlation_id, credentials_model.client_id)
 
-    for curva in curvas:
+    for curva, pk, sk in curvas:
+        controle.atualizar(pk, sk, controle.CAPTURING, correlation_id)
         try:
             tipo, convencao = im8_service.obter_cadastro(sts_token, curva)
             if curva.tipo_curva and curva.tipo_curva != tipo:
@@ -173,26 +246,52 @@ def lambda_handler(event, context):
             curva.tipo_curva, curva.convencao_prazo = tipo, convencao
             resposta, url = im8_service.obter_pontos(sts_token, curva)
             pontos, pilares = filtrar_pilares(resposta)
+            if not pilares:
+                raise ValueError("curva sem vértices (pilares) na resposta da API")
         except (HttpRequestError, ValueError) as e:
-            logger.error("Falha ao obter pontos da curva.", codigo_curva=curva.codigo_curva, erro=str(e))
-            resultados.append({"codigo_curva": curva.codigo_curva, "status": "ERRO", "erro": str(e)})
+            logger.error("Falha ao capturar a curva.", codigo_curva=curva.codigo_curva, erro=str(e))
+            controle.atualizar(pk, sk, controle.ERROR, correlation_id, erro=str(e))
+            resultados.append({"codigo_curva": curva.codigo_curva, "status": "ERRO", "erro": str(e), "pk": pk, "sk": sk})
             continue
 
+        payload_hash = controle.hash_payload(resposta)
+        controle.atualizar(pk, sk, controle.CAPTURED, correlation_id, campos={
+            "curveType": curva.tipo_curva, "conventionPrazo": curva.convencao_prazo, "sourceEvent": curva.to_dict(),
+            "rawPayload": controle.payload_para_item(resposta), "payloadHash": payload_hash, "pillars": pilares,
+            "totalPoints": len(pontos), "totalPillars": len(pilares)})
         logger.info("Curva capturada.", codigo_curva=curva.codigo_curva, total_pontos=len(pontos),
-                    total_pilares=len(pilares))
+                    total_pilares=len(pilares), payload_hash=payload_hash[:16])
 
-        # Mensagem para a Lambda de gravar dados (contrato: correlation_id + curva + pilares).
-        mensagem = {"correlation_id": correlation_id, "curva": curva.to_dict(), "pilares": pilares}
-        enviada = publicar_mensagem(mensagem) if pilares else False
-        if not pilares:
-            logger.error("Curva sem pilares: não enviada para gravação.", codigo_curva=curva.codigo_curva)
+        # Republicação idêntica (mesmo payload de uma versão já entregue): não gera carga duplicada.
+        igual = controle.versao_entregue_com_hash(pk, payload_hash, sk)
+        if igual:
+            logger.info("Republicação idêntica de versão já entregue: não enviada.", pk=pk, sk=sk, igual_a=igual)
+            controle.atualizar(pk, sk, controle.DUPLICATE, correlation_id, campos={"duplicateOf": igual})
+            resultados.append({"codigo_curva": curva.codigo_curva, "status": "DUPLICADA", "pk": pk, "sk": sk})
+            continue
+
+        # Mensagem para a Lambda de gravação: leve (chaves) com DynamoDB; completa sem ele.
+        if controle.habilitado():
+            mensagem = {"correlation_id": correlation_id, "pk": pk, "sk": sk,
+                        "curva": {"codigo_curva": curva.codigo_curva, "nome_curva": curva.nome_curva}}
+        else:
+            mensagem = {"correlation_id": correlation_id, "curva": curva.to_dict(), "pilares": pilares}
+        try:
+            enviada = publicar_mensagem(mensagem)
+        except Exception as e:
+            logger.error("Falha ao publicar na SQS de curvas.", codigo_curva=curva.codigo_curva, erro=repr(e)[:300])
+            controle.atualizar(pk, sk, controle.ERROR, correlation_id, erro=f"SQS: {e!r}"[:500])
+            resultados.append({"codigo_curva": curva.codigo_curva, "status": "ERRO", "erro": f"SQS: {e!r}"[:300],
+                               "pk": pk, "sk": sk})
+            continue
+        if enviada:
+            controle.atualizar(pk, sk, controle.QUEUED, correlation_id)
 
         resultados.append({
             "codigo_curva": curva.codigo_curva, "nome_curva": curva.nome_curva, "tipo_curva": curva.tipo_curva,
-            "convencao_prazo": curva.convencao_prazo,
-            "status": "CAPTURADA" if pilares else "SEM_PILARES", "url_chamada": url,
+            "convencao_prazo": curva.convencao_prazo, "status": "CAPTURADA", "url_chamada": url,
             "total_pontos": len(pontos), "total_pilares": len(pilares), "enviada_fila": enviada,
-            "mensagem_sqs": mensagem,
+            "pk": pk, "sk": sk, "mensagem_sqs": mensagem,
         })
 
     logger.info("Término.", total=len(resultados))
@@ -315,11 +414,12 @@ def _para_yyyymmdd(texto):
 
 ```python
 class HttpRequestError(Exception):
-    def __init__(self, message, status_code, url_called):
+    def __init__(self, message, status_code, url_called, detalhe=None):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
         self.url_called = url_called
+        self.detalhe = detalhe or {}      # diagnóstico: corpo da resposta, x-amzn-ErrorType, x-amzn-RequestId
 ```
 
 ### `credentials_service.py`
@@ -502,10 +602,13 @@ class Im8CurvasService:
                                            + str(response.headers.get("Content-Encoding")) + "'?)",
                                            status_code=response.status_code, url_called=response.url)
 
+            detalhe = {"corpo": (response.text or "")[:300],
+                       "x_amzn_error_type": response.headers.get("x-amzn-ErrorType"),
+                       "x_amzn_request_id": response.headers.get("x-amzn-RequestId")}
             logger.error(f"Falha na chamada da api {nome_chamada} do IM8.", status_code_error=response.status_code,
-                         error_message=response.reason, url_called=response.url)
+                         error_message=response.reason, url_called=response.url, **detalhe)
             raise HttpRequestError(message=response.reason, status_code=response.status_code,
-                                   url_called=response.url)
+                                   url_called=response.url, detalhe=detalhe)
         except HttpRequestError:
             raise
         except Exception as e:
@@ -605,8 +708,10 @@ from logger_config import logger
 
 
 def publicar_mensagem(mensagem):
-    """Envia a mensagem (curva + pilares) para a SQS de curvas, que aciona a Lambda de gravar dados.
-    Se FILA_CURVAS_URL não estiver configurada (teste local / fila ainda não criada), só registra no log."""
+    """Envia a mensagem para a SQS de curvas, que aciona a Lambda de gravar dados.
+    Com DynamoDB: mensagem leve (correlation_id + PK/SK). Sem DynamoDB: curva + pilares completos.
+    Se FILA_CURVAS_URL não estiver configurada (teste local / fila ainda não criada), só registra no log.
+    Erro no envio é propagado para quem chamou (a captura marca a curva como ERROR)."""
     url_fila = os.getenv("FILA_CURVAS_URL")
     if not url_fila:
         logger.info("Fila de curvas não configurada: mensagem não enviada.",
@@ -618,8 +723,232 @@ def publicar_mensagem(mensagem):
                      MessageAttributes={"correlationId": {"DataType": "String",
                                                           "StringValue": mensagem["correlation_id"]}})
     logger.info("Mensagem enviada para a fila de curvas.", codigo_curva=mensagem["curva"]["codigo_curva"],
-                total_pilares=len(mensagem["pilares"]))
+                pk=mensagem.get("pk"), sk=mensagem.get("sk"), total_pilares=len(mensagem.get("pilares") or []))
     return True
+```
+
+### `controle_service.py`
+
+```python
+"""
+Persistência no DynamoDB, conforme o Guia de Implementação v1.0 (seção 7 - Persistência no DynamoDB).
+O mesmo arquivo é usado nas duas Lambdas (captura e gravação).
+
+Tabela: murex-curves-capture-{ambiente}   (variável TABLE_NAME)
+    PK = CURVE#<curveCode>#<executionDate>        ex.: CURVE#6475#20261202
+    SK = EVENT#<data_inclusao do evento>          uma versão por evento (republicação = novo item)
+
+Atributos: curveCode, curveName, curveType, executionDate, status, sourceEvent, rawPayload, payloadHash,
+           pillars, conventionPrazo, templateVersion, correlationId, attempts, lastError, createdAt, updatedAt, ttl
+
+Status (guia): RECEIVED -> CAPTURING -> CAPTURED -> QUEUED -> TRANSFORMING -> DELIVERED, ou ERROR.
+               DUPLICATE (extra): republicação idêntica (mesmo payloadHash) de uma versão já entregue.
+
+Sem TABLE_NAME a persistência fica desligada e as Lambdas trocam a curva completa pela SQS (modo sem Dynamo).
+TABLE_NAME=local grava em arquivo JSON (só teste local; não usar na AWS).
+"""
+import hashlib
+import json
+import os
+import time
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from logger_config import logger
+
+RECEIVED, CAPTURING, CAPTURED, QUEUED = "RECEIVED", "CAPTURING", "CAPTURED", "QUEUED"
+TRANSFORMING, DELIVERED, ERROR, DUPLICATE = "TRANSFORMING", "DELIVERED", "ERROR", "DUPLICATE"
+JA_ENFILEIRADA = (QUEUED, TRANSFORMING, DELIVERED, DUPLICATE)    # evento repetido: não captura de novo
+LIMITE_RAW_PAYLOAD = int(os.getenv("RAW_PAYLOAD_MAX_BYTES", "300000"))   # item do DynamoDB tem limite de 400 KB
+
+
+def habilitado():
+    return bool(os.getenv("TABLE_NAME"))
+
+
+def _local():
+    return os.getenv("TABLE_NAME") == "local"
+
+
+def _agora():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def chave(codigo_curva, data_execucao, data_inclusao):
+    return f"CURVE#{codigo_curva}#{data_execucao}", f"EVENT#{data_inclusao}"
+
+
+def hash_payload(conteudo):
+    """SHA-256 do payload (JSON canônico): diferencia republicação idêntica de uma nova versão da curva."""
+    texto = json.dumps(conteudo, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
+def payload_para_item(conteudo):
+    """JSON bruto da API como texto, se couber no item. Se não couber, devolve None (guia: decidir S3 após medir)."""
+    texto = json.dumps(conteudo, ensure_ascii=False, default=str)
+    if len(texto.encode("utf-8")) <= LIMITE_RAW_PAYLOAD:
+        return texto
+    logger.warning("rawPayload maior que o limite: não guardado no DynamoDB (avaliar S3).",
+                   tamanho_bytes=len(texto.encode("utf-8")), limite=LIMITE_RAW_PAYLOAD)
+    return None
+
+
+def _para_dynamo(valor):
+    if isinstance(valor, float):
+        return Decimal(str(valor))
+    if isinstance(valor, dict):
+        return {k: _para_dynamo(v) for k, v in valor.items() if v is not None}
+    if isinstance(valor, list):
+        return [_para_dynamo(v) for v in valor]
+    return valor
+
+
+def _de_dynamo(valor):
+    if isinstance(valor, Decimal):
+        return int(valor) if valor == valor.to_integral_value() and "." not in str(valor) else float(valor)
+    if isinstance(valor, dict):
+        return {k: _de_dynamo(v) for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [_de_dynamo(v) for v in valor]
+    return valor
+
+
+# ------------------------------------------------------------------ backends
+_tabela_cache = {}
+
+
+def _tabela():
+    nome = os.getenv("TABLE_NAME")
+    if nome not in _tabela_cache:
+        import boto3
+        _tabela_cache[nome] = boto3.resource("dynamodb", region_name=os.getenv("AWS_REGION_NAME", "sa-east-1")).Table(nome)
+    return _tabela_cache[nome]
+
+
+def _arquivo_local():
+    return os.getenv("CONTROLE_LOCAL_ARQUIVO") or os.path.join(os.getcwd(), "controle_local.json")
+
+
+def _ler_local():
+    try:
+        with open(_arquivo_local(), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _salvar_local(dados):
+    with open(_arquivo_local(), "w", encoding="utf-8") as f:
+        json.dump(dados, f, indent=2, ensure_ascii=False, default=str)
+
+
+def _nomes_chave():
+    return os.getenv("TABLE_PK", "PK"), os.getenv("TABLE_SK", "SK")
+
+
+# ------------------------------------------------------------------ operações
+def obter(pk, sk):
+    """Item atual (ou None). Erro de leitura vira None + aviso no log."""
+    if not habilitado():
+        return None
+    nome_pk, nome_sk = _nomes_chave()
+    try:
+        if _local():
+            return _ler_local().get(f"{pk}|{sk}")
+        return _de_dynamo(_tabela().get_item(Key={nome_pk: pk, nome_sk: sk}).get("Item"))
+    except Exception as e:
+        logger.warning("Não foi possível ler o registro no DynamoDB.", pk=pk, sk=sk, erro=repr(e)[:200])
+        return None
+
+
+def atualizar(pk, sk, status, correlation_id, campos=None, erro=None, contar_tentativa=False,
+              nao_sobrescrever=(DELIVERED,)):
+    """Grava status + campos. createdAt só na criação; attempts soma 1 quando contar_tentativa;
+    lastError guarda o último erro. Um item DELIVERED não volta para outro status.
+    Falha no DynamoDB nunca derruba a Lambda: devolve False e registra aviso."""
+    if not habilitado():
+        return False
+    nome_pk, nome_sk = _nomes_chave()
+    agora = _agora()
+    campos = {k: v for k, v in (campos or {}).items() if v is not None}
+    try:
+        if _local():
+            dados = _ler_local()
+            item = dados.get(f"{pk}|{sk}") or {nome_pk: pk, nome_sk: sk, "createdAt": agora, "attempts": 0}
+            if item.get("status") in nao_sobrescrever and item.get("status") != status:
+                logger.info("Status mantido no controle.", pk=pk, sk=sk, atual=item.get("status"), ignorado=status)
+                return False
+            item.update(campos, status=status, updatedAt=agora, correlationId=correlation_id)
+            if contar_tentativa:
+                item["attempts"] = int(item.get("attempts") or 0) + 1
+            if erro:
+                item["lastError"] = str(erro)[:500]
+            if os.getenv("TTL_DIAS") and "ttl" not in item:
+                item["ttl"] = int(time.time()) + int(os.getenv("TTL_DIAS")) * 86400
+            dados[f"{pk}|{sk}"] = item
+            _salvar_local(dados)
+        else:
+            nomes = {"#st": "status", "#up": "updatedAt", "#cr": "createdAt", "#cid": "correlationId"}
+            valores = {":st": status, ":agora": agora, ":cid": correlation_id or "-"}
+            sets = ["#st = :st", "#up = :agora", "#cr = if_not_exists(#cr, :agora)", "#cid = :cid"]
+            if contar_tentativa:
+                nomes["#at"] = "attempts"
+                valores.update({":zero": 0, ":um": 1})
+                sets.append("#at = if_not_exists(#at, :zero) + :um")
+            if erro:
+                nomes["#le"] = "lastError"
+                valores[":le"] = str(erro)[:500]
+                sets.append("#le = :le")
+            if os.getenv("TTL_DIAS"):
+                nomes["#ttl"] = "ttl"
+                valores[":ttl"] = int(time.time()) + int(os.getenv("TTL_DIAS")) * 86400
+                sets.append("#ttl = if_not_exists(#ttl, :ttl)")
+            for i, (k, v) in enumerate(campos.items()):
+                nomes[f"#c{i}"], valores[f":c{i}"] = k, _para_dynamo(v)
+                sets.append(f"#c{i} = :c{i}")
+            parametros = {"Key": {nome_pk: pk, nome_sk: sk}, "UpdateExpression": "SET " + ", ".join(sets),
+                          "ExpressionAttributeNames": nomes, "ExpressionAttributeValues": valores}
+            if nao_sobrescrever:
+                condicoes = []
+                for i, s in enumerate(nao_sobrescrever):
+                    valores[f":n{i}"] = s
+                    condicoes.append(f"#st <> :n{i}")
+                parametros["ConditionExpression"] = ("attribute_not_exists(#st) OR #st = :st OR ("
+                                                     + " AND ".join(condicoes) + ")")
+            try:
+                _tabela().update_item(**parametros)
+            except Exception as e:
+                if "ConditionalCheckFailed" in type(e).__name__ or "ConditionalCheckFailed" in str(e):
+                    logger.info("Status mantido no controle.", pk=pk, sk=sk, ignorado=status)
+                    return False
+                raise
+        logger.info("Controle atualizado.", pk=pk, sk=sk, status=status)
+        return True
+    except Exception as e:
+        logger.warning("Não foi possível gravar no DynamoDB (fluxo segue).", pk=pk, sk=sk, status=status,
+                       erro=repr(e)[:200])
+        return False
+
+
+def versao_entregue_com_hash(pk, payload_hash, exceto_sk):
+    """SK de outra versão da mesma curva/data já DELIVERED com o mesmo payloadHash (republicação idêntica)."""
+    if not habilitado():
+        return None
+    nome_pk, _ = _nomes_chave()
+    try:
+        if _local():
+            itens = [v for k, v in _ler_local().items() if k.startswith(f"{pk}|")]
+        else:
+            from boto3.dynamodb.conditions import Key
+            itens = _de_dynamo(_tabela().query(KeyConditionExpression=Key(nome_pk).eq(pk)).get("Items", []))
+        for item in itens:
+            sk = item.get(_nomes_chave()[1])
+            if sk != exceto_sk and item.get("status") == DELIVERED and item.get("payloadHash") == payload_hash:
+                return sk
+    except Exception as e:
+        logger.warning("Não foi possível consultar versões no DynamoDB.", pk=pk, erro=repr(e)[:200])
+    return None
 ```
 
 ### `teste_local.py`
@@ -736,6 +1065,8 @@ URL_CURVAS_PADRAO = "https://curvas-v1-distribuiprecoscorporativos.api-sp.dev.aw
 
 # --------------------------------------------------------------------------- modo SIMULADO
 def modo_simulado():
+    os.environ.setdefault("TABLE_NAME", "local")                    # controle em arquivo (não usa AWS)
+    os.environ.setdefault("CONTROLE_LOCAL_ARQUIVO", os.path.join(PASTA, "controle_local.json"))
     os.environ.update(SECRET_MANAGER_NAME="InfraSecretsMX3", AWS_LAMBDA_CLIENT_ID="CHAVE_CLIENT_ID",
                       AWS_LAMBDA_SECRET_ID="CHAVE_SECRET", URLSts=URL_STS, URL_IM8_CURVAS=URL_CURVAS_PADRAO)
     os.environ.pop("FILA_CURVAS_URL", None)
@@ -783,6 +1114,8 @@ def modo_simulado():
     with open(destino, "w", encoding="utf-8") as f:
         json.dump(mensagens, f, indent=2, ensure_ascii=False)
     print(f"\n{len(mensagens)} mensagem(ns) para a Lambda de gravar dados salvas em: {destino}")
+    if os.getenv("TABLE_NAME") == "local":
+        print(f"Controle (simulando o DynamoDB) em: {os.environ['CONTROLE_LOCAL_ARQUIVO']}")
 
 
 # --------------------------------------------------------------------------- modo REDE
@@ -913,6 +1246,10 @@ def _instalar_requests_substituto():
         def json(self):
             return json.loads(self.content.decode("utf-8"))
 
+        @property
+        def text(self):
+            return self.content.decode("utf-8", errors="replace")
+
     class Session:
         def __init__(self):
             self.verify = False
@@ -937,7 +1274,7 @@ def _instalar_requests_substituto():
             conteudo = resposta.read()
             if (resposta.headers.get("Content-Encoding") or "").lower() == "gzip":
                 conteudo = gzip.decompress(conteudo)
-            return Response(resposta.status, resposta.reason, resposta.geturl(), conteudo, dict(resposta.headers))
+            return Response(resposta.status, resposta.reason, resposta.geturl(), conteudo, resposta.headers)
 
     class HTTPAdapter:
         def __init__(self, *a, **k): pass
@@ -1070,6 +1407,9 @@ def main():
             etapa = "cadastro" if linha["cadastro"] == "-" else "pontos"
             linha[etapa] = str(e.status_code)
             print(f"    {etapa} FALHOU: HTTP {e.status_code}. {DICAS.get(e.status_code, '')}")
+            for chave, valor in (getattr(e, "detalhe", None) or {}).items():
+                if valor:
+                    print(f"      {chave}: {valor}")
         except ValueError as e:
             linha["cadastro"] = "200*"
             _salvar(f"{nome}_cadastro.json", respostas.get((nome, "cadastrocurvas")))

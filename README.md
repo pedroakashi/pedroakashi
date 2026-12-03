@@ -1,4 +1,17 @@
 
+
+
+
+
+
+
+Sim! Estou autenticando no STS de DEV com o client ID e o secret da aplicação lambdacurva (o token é gerado normalmente) e passando o token no header Authorization: Bearer <token>. Os headers que estou enviando são:
+
+Authorization: Bearer <token>
+x-itau-apikey: b0dfd2ba-166c-4dde-864d-52fbc654824e (client ID de DEV)
+x-itau-correlationID: GUID gerado a cada chamada
+Accept-Encoding: gzip
+
 {
   "PK": {"S": "CURVE#6475#20261202"},
   "SK": {"S": "EVENT#2026-12-02T18:05:00Z"},

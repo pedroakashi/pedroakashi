@@ -74,12 +74,6 @@ def _instalar_requests_substituto():
             import requests
             import urllib3
             urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-            _init_original = requests.Session.__init__
-
-            def _init_sem_ssl(self, *a, **k):               # só neste teste local
-                _init_original(self, *a, **k)
-                self.verify = False
-            requests.Session.__init__ = _init_sem_ssl
             return
         except ImportError:
             pass
@@ -192,7 +186,6 @@ def main():
 
     os.environ["URLSts"] = os.getenv("URLSts") or URL_STS_DEV
     os.environ["URL_IM8_CURVAS"] = os.getenv("URL_IM8_CURVAS") or URL_CURVAS_DEV
-    os.environ.pop("CA_CERT_PATH", None)
     if apigw:
         os.environ["X_APIGW_API_ID"] = apigw
     else:
@@ -201,7 +194,9 @@ def main():
     # 1) Token
     print("\n[1] Token no STS ...")
     try:
-        token = StsService().obtain_sts_token(CredentialsModel(client_id=client_id, client_secret=secret))
+        sts = StsService()
+        sts.certificate_path = False          # só neste teste local: não valida o certificado (igual ao Insomnia)
+        token = sts.obtain_sts_token(CredentialsModel(client_id=client_id, client_secret=secret))
     except HttpRequestError as e:
         print(f"    FALHOU: HTTP {e.status_code} ({e.message}). Confira o client ID e o secret.")
         return
@@ -224,6 +219,7 @@ def main():
 
     correlation_id = f"teste-real-{datetime.now():%Y%m%d%H%M%S}"
     servico = Im8CurvasService(correlation_id, client_id)
+    servico.certificate_path = False          # só neste teste local
     resultado = []
     for codigo, nome in CURVAS_PADRAO.items():
         print(f"\n[2] {nome} ({codigo}) ...")

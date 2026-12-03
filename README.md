@@ -1,19 +1,4 @@
-r"""
-Teste REAL da captura de curvas, na sua máquina (sem AWS).
 
-Usa o código de verdade da Lambda (sts_service.py, im8_curvas_service.py, pilares_service.py) para:
-  1. gerar o token no STS de DEV com o client ID e o secret da aplicação de curvas (lambdacurva);
-  2. chamar o cadastrocurvas e o pontoscurvas das 3 curvas do escopo (CUD, CUI, ITLUP);
-  3. salvar as respostas reais na pasta 'respostas_reais' (para conferir os nomes dos campos).
-
-Não usa Secrets Manager nem SQS: o client ID e o secret são pedidos na hora e NÃO são salvos.
-O token e o secret nunca são impressos.
-
-  python teste_real.py
-
-Se o pip estiver bloqueado, o script usa substitutos locais (urllib) no lugar do requests e do loguru.
-A validação de certificado fica DESLIGADA só neste teste local (igual ao Insomnia em dev).
-"""
 import base64
 import getpass
 import gzip

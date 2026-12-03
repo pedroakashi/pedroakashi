@@ -1,13 +1,5 @@
-Olá, Mathias, tudo bem?
+A única etapa da documentação que ainda não fizemos foi associar as funcionalidades (scopes curvas-api-curvas.read e curvas-ipv-curvas.write) ao client ID. Inclusive, o token vem com o scope apenas "appid-... resource.READ". Não sei se o 403 tem relação com isso, mas quando tento acessar o link de associação da documentação (portal-credencial.cloud.itau.com.br/associar-funcionalidades), o portal não abre para mim.
 
-Estou com um problema no acesso às APIs de curvas e falei com o João Paulo, que me orientou a falar com você, já que foi você quem atendeu o meu chamado (RITM8326604).
-
-O client ID appid-48cdb519-172e-4285-9129-db4c4b7013dd (aplicação lambdacurva, sigla MX3; client ID de DEV b0dfd2ba-166c-4dde-864d-52fbc654824e) já foi associado ao produto/consumer da API curvas-v1-distribuiprecoscorporativos em DEV? Estamos recebendo HTTP 403 mesmo com token válido emitido pelo STS.
-
-
-
-
-Sim! Estou autenticando no STS de DEV com o client ID e o secret da aplicação lambdacurva (o token é gerado normalmente) e passando o token no header Authorization: Bearer <token>. Os headers que estou enviando são:
 
 Authorization: Bearer <token>
 x-itau-apikey: b0dfd2ba-166c-4dde-864d-52fbc654824e (client ID de DEV)

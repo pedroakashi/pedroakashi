@@ -1,3 +1,20 @@
+Bom dia Well, tudo bem?
+
+O chamado de acesso às APIs de curvas foi aprovado. Estou fazendo os testes aqui, mas ainda recebo 403 Forbidden na chamada ao cadastro de curvas em DEV.
+
+O token é gerado certinho com o client ID da aplicação nova (lambdacurva), mas vem só com o scope genérico resource.READ, sem os scopes de curvas. Pela documentação, é preciso associar ao client ID, nos 3 ambientes, os scopes curvas-api-curvas.read e curvas-ipv-curvas.write.
+
+O problema é que o link de associação da documentação (portal-credencial.cloud.itau.com.br/associar-funcionalidades) não abre para mim, dá erro. Você sabe por onde faço essa associação, ou quem pode me ajudar com isso?
+
+
+
+
+
+
+
+
+
+
 
 import base64
 import getpass

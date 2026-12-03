@@ -1,5 +1,4 @@
-A única etapa da documentação que ainda não fizemos foi associar as funcionalidades (scopes curvas-api-curvas.read e curvas-ipv-curvas.write) ao client ID. Inclusive, o token vem com o scope apenas "appid-... resource.READ". Não sei se o 403 tem relação com isso, mas quando tento acessar o link de associação da documentação (portal-credencial.cloud.itau.com.br/associar-funcionalidades), o portal não abre para mim.
-
+https://curvas-v1-distribuiprecoscorporativos.api-sp.dev.aws.cloud.ihf/curvas/v1/pontoscurvas/ITLUP_KLm0_RM01?data_execucao=20261202&filtro_vertices=true
 
 Authorization: Bearer <token>
 x-itau-apikey: b0dfd2ba-166c-4dde-864d-52fbc654824e (client ID de DEV)

@@ -1,3 +1,9 @@
+{"tipo": "CURVA", "correlation_id": "teste-manual-pedro", "pk": "CURVE#6475#20261202", "sk": "EVENT#2026-12-02T18:05:00Z", "curva": {"codigo_curva": "6475", "nome_curva": "ITLUP_KLm0_RM01"}}
+
+
+
+
+
 # Gravar Dados Murex — Curvas (`gravardadosmurex`)
 
 Lambda que transforma as curvas capturadas no XML de curvas do Murex, **no formato enviado pelo Alex**. Segue o padrão da `enviardadospreco`: template com a palavra-chave `dadoslambda` (no S3 `templates-xml-murex/` ou no pacote), `loguru` e `boto3`.

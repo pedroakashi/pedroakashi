@@ -1,5 +1,5 @@
-"Bom, na parte das curvas: validei a API de pontos usando a curva do exemplo da documentação, a BRL_BRm0, e ela retornou o cadastro e os pontos certinho. Então a autenticação e a chamada estão funcionando; o problema é que as nossas curvas, CUD, CUI e ITLUP, ainda não têm pontos em DEV.
+Entendi, valeu! Então mantenho a sigla e o e-mail como estão no print.
 
-Falei com o Matias e ele me orientou a pedir acesso ao Kafka. Já achei o formulário no ServiceNow, o tópico é o ASSET CURVAS, com consumo por Connector, que é o formato que a nossa Lambda já espera. Só preciso de algumas informações para preencher, como o RITM do usuário Consumer, a sigla e o centro de custo.
+Sobre o RITM: pelo que entendi do formulário, ele vem da solicitação de criação do usuário sistêmico Consumer, no KaaS. Vou abrir essa solicitação e uso o RITM gerado no formulário do Kafka.
 
-Sobre a SQS e o DynamoDB: os dois estão prontos no código e na definição de infra, seguindo o guia. O Dynamo registra o status de cada curva, de recebida até entregue ou erro, e a SQS liga a Lambda de captura com a de gravação, com DLQ depois de 3 falhas. Testei tudo num ambiente AWS simulado e funcionou: a mensagem é entregue, o XML é gerado e o erro vai para a DLQ sem duplicar arquivo. O teste na fila real vou fazer pelo console, porque a VDI bloqueia o acesso do Python à AWS
+Sobre o consumo: no formulário, em "Consumo por", a única opção disponível é Connector. Isso bate com o guia de implementação: o IM8 publica o evento de curva disponível no tópico, e a nossa Lambda é acionada via Connector. Os pontos vêm da API, que já está funcionando. Então sigo com o Connector, beleza?

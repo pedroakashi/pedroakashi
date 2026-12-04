@@ -1,5 +1,9 @@
-Entendi, valeu! Então mantenho a sigla e o e-mail como estão no print.
+Boa tarde, Elton! Tudo bem? 
 
-Sobre o RITM: pelo que entendi do formulário, ele vem da solicitação de criação do usuário sistêmico Consumer, no KaaS. Vou abrir essa solicitação e uso o RITM gerado no formulário do Kafka.
+Sou o Pedro e estou no projeto Murex Uruguai. O Well me indicou você para me ajudar com uma questão do Kafka.
 
-Sobre o consumo: no formulário, em "Consumo por", a única opção disponível é Connector. Isso bate com o guia de implementação: o IM8 publica o evento de curva disponível no tópico, e a nossa Lambda é acionada via Connector. Os pontos vêm da API, que já está funcionando. Então sigo com o Connector, beleza?
+Contexto: a nossa Lambda de captura precisa receber o evento do tópico ASSET CURVAS (gestao-de-riscos-informacao-calculo-curva-disponibilizada) via Connector aparentemente. O código já está pronto e validado contra a API de curvas, então falta a parte do Kafka.
+
+Minha dúvida é sobre como criar o repositório para o Kafka/IM8 (consumer/connector). Procurei, mas não encontrei nenhum template adequado para esse caso.
+
+Se puder, queria sua ajuda também com o restante do processo.

@@ -1,3 +1,12 @@
+
+powershell -Command "[System.Net.WebRequest]::GetSystemWebProxy().GetProxy('https://sqs.sa-east-1.amazonaws.com').AbsoluteUri"
+
+
+
+
+
+
+
 r"""
 Teste da SQS de curvas com a FILA DE VERDADE (AWS dev), rodando as duas Lambdas na sua máquina:
 

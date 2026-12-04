@@ -1,3 +1,8 @@
+cd C:\caminho\do\itau-mx3-app-lambdacurvas
+pip install -r app\requirements-tests.txt
+python -m pytest app\tests -q
+
+
 # obterdadoscurva — código para o repositório `itau-mx3-app-lambdacurvas`
 
 Lambda de captura de curvas (IM8 → Murex Uruguai) no formato do template de Lambda: código em `app/`, módulos em `app/src/` (imports `from src...`) e testes em `app/tests/`.

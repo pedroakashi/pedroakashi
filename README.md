@@ -1,17 +1,22 @@
 
-Bom dia, Well! Beleza, vou falar com o Andrey.
+Oi, Andrey! Tudo bem? Sou o Pedro, da Qaracter, e estou no projeto de captura de curvas IM8 → Murex Uruguai. O Well me indicou você para me ajudar com a parte do Kafka.
 
-Sobre o que falta para terminar a parte do Kafka: pela documentação do KaaS, são vários passos, e um depende do outro:
+Contexto: a nossa Lambda de captura (obterdadoscurva) precisa ser acionada pelo evento do tópico ASSET CURVAS (gestao-de-riscos-informacao-calculo-curva-disponibilizada), que é publicado pelo IM8, via Connector (mesmo padrão do fluxo de preços). O código já está pronto e testado contra a API de curvas; falta só ligar no Kafka.
 
-Pré-requisito: ter o repositório do tópico configurado (com o template correto), que é o que eu ainda não encontrei.
+Pela documentação do KaaS, entendi que o processo é:
+- Pré-requisito: ter o repositório do tópico configurado;
 1. Criar um usuário de serviço para cada ambiente (DEV, HOM e PROD) no domínio ITAU.CORP.IHF;
-2. Com o usuário criado, abrir o chamado no ServiceNow para incluir o consumidor no tópico (o RITM desse processo é o que o formulário de acesso pede). Esse chamado ainda passa pela aprovação do time dono do tópico;
-3. Depois, abrir o chamado para o PubSub criar o connector ligando o tópico ASSET CURVAS à nossa Lambda.
+2. Abrir o chamado no ServiceNow para incluir o consumidor no tópico (o formulário de acesso pede o RITM dessa solicitação);
+3. Abrir o chamado para o PubSub criar o connector ligando o tópico à nossa Lambda.
 
-Vou alinhar com o Andrey principalmente o pré-requisito do repositório, que trava os outros passos.
+Minhas dúvidas:
+1. Como o ASSET CURVAS já existe e é do IM8, eu preciso criar um repositório novo pelo template do KaaS, ou o repositório do tópico já existe e só tenho que incluir nosso consumidor nele? Se for para criar, qual é o template correto? Não encontrei nenhum que se encaixe.
+2. O usuário de serviço eu solicito por qual formulário? Dá para reaproveitar algum que já exista do fluxo de preços?
+3. Para o Connector, os grupos de GSI (G_IM8_..._KAFKA_CONSUMER_DEV/HML/PRD) são necessários ou são só para consumo manual?
 
+Se tiver um tempinho para uma call rápida, ou algum exemplo de como foi feito no fluxo de preços, já me ajuda muito.
 
-
+Obrigado!
 
 
 

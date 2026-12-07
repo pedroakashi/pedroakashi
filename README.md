@@ -1,6 +1,14 @@
-Estou criando meus repositórios por aqui (itau-up2-setup), mas, mesmo assim, não consigo criar igual ao que está na documentação do KaaS. Não aparece nenhum template que se encaixe no repositório de tópico/consumer. Você sabe qual template ou opção eu devo escolher para isso?
+Bom, na parte das curvas:
 
+A Lambda de captura já está no repositório no padrão do template, com todos os testes passando. Também preparei a infra dela para o deploy em dev: variáveis de ambiente, permissões, timeout e a layer do certificado, tudo seguindo a configuração da Lambda de preços. Comecei também a estrutura da Lambda de gravação, a Gravar Dados Murex Uruguai, no mesmo template, já com o gatilho da fila SQS.
 
+Sobre o Kafka, conversei com o Andrey: o Connector foi descontinuado. Então, em vez de pedir o connector, vamos criar um consumer dentro do tópico de curvas que já existe e ligar direto na nossa Lambda. Já adaptei a Lambda para receber o evento nesse formato. Agora estou procurando o repositório desse tópico, que é do IM8, para incluir nosso consumer.
+
+Para avançar, preciso de três coisas: o link do repositório do tópico de curvas, o cadastro das chaves de credencial de curvas no Secrets Manager, e a chave do Datadog para a nossa Lambda.
+
+Próximos passos: subir a Lambda de captura em dev e testar a SQS de ponta a ponta."
+
+Se alguém perguntar o que está travando, a resposta curta é: "o repositório do tópico do Kafka e o cadastro das credenciais de curvas no Secrets Manager".
 
 # gravardadosmurexuruguai — Gravar Dados Murex Uruguai (template de Lambda)
 

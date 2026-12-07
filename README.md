@@ -1,3 +1,23 @@
+
+Bom dia, Well! Beleza, vou falar com o Andrey.
+
+Sobre o que falta para terminar a parte do Kafka: pela documentação do KaaS, são vários passos, e um depende do outro:
+
+Pré-requisito: ter o repositório do tópico configurado (com o template correto), que é o que eu ainda não encontrei.
+1. Criar um usuário de serviço para cada ambiente (DEV, HOM e PROD) no domínio ITAU.CORP.IHF;
+2. Com o usuário criado, abrir o chamado no ServiceNow para incluir o consumidor no tópico (o RITM desse processo é o que o formulário de acesso pede). Esse chamado ainda passa pela aprovação do time dono do tópico;
+3. Depois, abrir o chamado para o PubSub criar o connector ligando o tópico ASSET CURVAS à nossa Lambda.
+
+Vou alinhar com o Andrey principalmente o pré-requisito do repositório, que trava os outros passos.
+
+
+
+
+
+
+
+
+
 # gravardadosmurexuruguai — Gravar Dados Murex Uruguai (template de Lambda)
 
 Consome a SQS de curvas, gera o XML do Murex e grava. Mesmo template da `obterdadoscurva`: código em `app/`, módulos em `app/src/` (imports `from src...`), testes em `app/tests/`, infra em Terraform (`infra/`).

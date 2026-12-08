@@ -1,5 +1,17 @@
 
+Boa tarde Well, tudo bem?
 
+Atualização da Lambda de captura de curvas (obterdadoscurva):
+
+Subi o código para o GitHub e a esteira abriu automaticamente o PR . Todas as checagens passaram (7/7: build, testes e terraform plan). Ainda não fiz o merge, então nada foi criado na AWS.
+
+Antes de fazer o merge e o deploy em DEV, queria confirmar alguns pontos:
+1. squad_id: uso "Plataforma Offshore", igual à obterdadospreco?
+2. Datadog: api key, accabei colocando nada
+3.
+4. Credenciais: no Terraform, as variáveis AWS_LAMBDA_CLIENT_ID e AWS_LAMBDA_SECRET_ID são o nome das chaves dentro do InfraSecretsMX3 onde a Lambda busca o client ID e o secret (na de preços: CLIENT_ID_LAMBDA_OBTER_DADOS_PRECO). Como não sabia se já havia um nome definido para curvas, coloquei no tfvars seguindo o mesmo padrão:
+
+Sobre o Kafka: a princípio já consegui o acesso ao tópico. Para criar o connector, o formulário pede o ARN da Lambda. Até daria para preencher agora, mas prefiro primeiro subir a Lambda em DEV, pegar o ARN certinho e só depois preencher, para não dar erro. Conversei com o Andrey e esse formulário é processado por um bot, automático, sem precisar de aprovação de ninguém.
 
 
 

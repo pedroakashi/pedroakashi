@@ -1,16 +1,4 @@
-[
-  {
-    "payload": {
-      "key": null,
-      "value": {
-        "codigo_curva": "teste-BRL_BRm0",
-        "nome_curva": "BRL_BRm0",
-        "data_liberacao": "20261202",
-        "data_inclusao": "2026-12-02T18:00:00Z"
-      }
-    }
-  }
-]
+arn:aws:lambda:sa-east-1:984688426935:layer:cloudsec-itau-ca-bundle-lambda-layer:15
 
 
 project:

@@ -1,17 +1,14 @@
-[
-  {
-    "payload": {
-      "key": null,
-      "value": {
-        "codigo_curva": "teste-BRL_BRm0",
-        "nome_curva": "BRL_BRm0",
-        "data_liberacao": "20261202",
-        "data_inclusao": "2026-12-02T18:00:00Z"
-      }
-    }
-  }
-]
+Oi, Well! Tudo bem?
 
+A Lambda de captura de curvas (obterdadoscurva) já está em DEV. Testei pelo console e ela sobe, lê as variáveis e acessa o InfraSecretsMX3, mas falha porque as chaves da credencial de curvas ainda não existem no segredo:
+
+"KeyError: 'CLIENT_ID_LAMBDA_OBTER_DADOS_CURVA'"
+
+Para ela funcionar, precisamos adicionar no InfraSecretsMX3 de DEV duas chaves com o client ID e o secret do app lambdacurva, no mesmo padrão da obterdadospreco:
+- CLIENT_ID_LAMBDA_OBTER_DADOS_CURVA
+- SECRET_ID_LAMBDA_OBTER_DADOS_CURVA
+
+Posso criar essas chaves eu mesmo pelo console (só adicionando as duas, sem mexer nas de preços) ou existe alguém responsável por alterar esse segredo? 
 # Preencher todos os campos com (Obrigatorio)
 
 project:

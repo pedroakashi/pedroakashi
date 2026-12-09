@@ -1,9 +1,16 @@
-arn:aws:lambda:sa-east-1:338890946726:function:obterdadoscurva
-
-arn:aws:lambda:sa-east-1:494148151653:function:obterdadoscurva
-
-arn:aws:lambda:sa-east-1:140871378767:function:obterdadoscurva
-
+[
+  {
+    "payload": {
+      "key": null,
+      "value": {
+        "codigo_curva": "6475",
+        "nome_curva": "ITLUP_KLm0_RM01",
+        "data_liberacao": "20261202",
+        "data_inclusao": "2026-12-02T18:00:00Z"
+      }
+    }
+  }
+]
 
 # Preencher todos os campos com (Obrigatorio)
 

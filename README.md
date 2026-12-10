@@ -1,8 +1,6 @@
-[10:37, 10/12/2026] Pedro Akashi: [{"payload": {"key": null, "value": {"codigo_curva": "7441", "nome_curva": "PYG_Klg0", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
-[10:37, 10/12/2026] Pedro Akashi: [{"payload": {"key": null, "value": {"codigo_curva": "2327", "nome_curva": "NOK_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
-[10:37, 10/12/2026] Pedro Akashi: [{"payload": {"key": null, "value": {"codigo_curva": "2361", "nome_curva": "BRL_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
-[10:37, 10/12/2026] Pedro Akashi: [{"payload": {"key": null, "value": {"codigo_curva": "2309", "nome_curva": "CAD_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
-
+[{"payload": {"key": null, "value": {"codigo_curva": "8304", "nome_curva": "V_CUI_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
+[{"payload": {"key": null, "value": {"codigo_curva": "3681", "nome_curva": "PYG_PYm0", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}][{"payload": {"key": null, "value": {"codigo_curva": "2002", "nome_curva": "CL_NYM_USm0", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
+[{"payload": {"key": null, "value": {"codigo_curva": "2192", "nome_curva": "XB_KLm0", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}] [{"payload": {"key": null, "value": {"codigo_curva": "2003", "nome_curva": "SB_NYB_USm0", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
 
 
 project:

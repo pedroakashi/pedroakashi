@@ -1,3 +1,8 @@
+fields @timestamp, @message
+| sort @timestamp desc
+| limit 100
+
+
 [{"payload": {"key": null, "value": {"codigo_curva": "teste-BRL_BRm0", "nome_curva": "BRL_BRm0", "data_liberacao": "20261202", "data_inclusao": "2026-12-02T18:00:00Z"}}}]
 
 project:

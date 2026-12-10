@@ -1,7 +1,4 @@
-[{"payload": {"key": null, "value": {"codigo_curva": "8304", "nome_curva": "V_CUI_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
-[{"payload": {"key": null, "value": {"codigo_curva": "3681", "nome_curva": "PYG_PYm0", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}][{"payload": {"key": null, "value": {"codigo_curva": "2002", "nome_curva": "CL_NYM_USm0", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
-[{"payload": {"key": null, "value": {"codigo_curva": "2192", "nome_curva": "XB_KLm0", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}] [{"payload": {"key": null, "value": {"codigo_curva": "2003", "nome_curva": "SB_NYB_USm0", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
-
+[{"payload": {"key": null, "value": {"codigo_curva": "teste-BRL_BRm0", "nome_curva": "BRL_BRm0", "data_liberacao": "20261202", "data_inclusao": "2026-12-02T18:00:00Z"}}}]
 
 project:
   language: python

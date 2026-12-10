@@ -1,3 +1,5 @@
+[{"payload": {"key": null, "value": {"codigo_curva": "1216", "nome_curva": "BRL_BRm0", "data_liberacao": "20261202", "data_inclusao": "2026-12-02T18:00:00Z"}}}]
+
 #################################################################################
 # Configurações básicas do recurso no ambiente de Desenvolvimento
 #################################################################################

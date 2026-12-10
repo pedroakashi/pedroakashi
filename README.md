@@ -1,4 +1,8 @@
-arn:aws:lambda:sa-east-1:984688426935:layer:cloudsec-itau-ca-bundle-lambda-layer:15
+[10:37, 10/12/2026] Pedro Akashi: [{"payload": {"key": null, "value": {"codigo_curva": "7441", "nome_curva": "PYG_Klg0", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
+[10:37, 10/12/2026] Pedro Akashi: [{"payload": {"key": null, "value": {"codigo_curva": "2327", "nome_curva": "NOK_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
+[10:37, 10/12/2026] Pedro Akashi: [{"payload": {"key": null, "value": {"codigo_curva": "2361", "nome_curva": "BRL_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
+[10:37, 10/12/2026] Pedro Akashi: [{"payload": {"key": null, "value": {"codigo_curva": "2309", "nome_curva": "CAD_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}]
+
 
 
 project:

@@ -1,3 +1,31 @@
+
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.12
+    commands:
+      - python --version
+      - pip install -r app/requirements-tests.txt
+  build:
+    commands:
+      - mkdir -p reports
+      - cd app && python -m pytest tests -q --junitxml=../reports/junit-obterdadoscurva.xml
+
+reports:
+  testes-obterdadoscurva:
+    files:
+      - 'reports/junit-obterdadoscurva.xml'
+    file-format: 'JUNITXML'
+
+
+
+
+
+
+
+
 # gravardadosmurexuruguai — Lambda que gera o XML do Murex (curvas)
 
 Consome a fila `murex-curves-queue-dev` (onde a `obterdadoscurva` publica a curva com os pilares), monta o XML no formato do Murex e grava o arquivo.

@@ -1,22 +1,36 @@
-Obrigado por carregar os pontos em DEV, a captura funcionou com a ITLUP, a CUI e a USD_KLm0. Agora queria validar o fluxo pelo tópico: vocês conseguem liberar (ou republicar) uma dessas curvas em DEV, para gerar um evento no tópico gestao-de-riscos-informacao-calculo-curva-disponibilizada?
-
-
-[
-  {"payload": {"key": null, "value": {"codigo_curva": "6475", "nome_curva": "ITLUP_KLm0_RM01", "data_liberacao": "20261211", "data_inclusao": "2026-12-11T18:00:00Z"}}},
-  {"payload": {"key": null, "value": {"codigo_curva": "6475", "nome_curva": "ITLUP_KLm0_RM01", "data_liberacao": "20261210", "data_inclusao": "2026-12-10T18:00:00Z"}}},
-  {"payload": {"key": null, "value": {"codigo_curva": "6475", "nome_curva": "ITLUP_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}},
-  {"payload": {"key": null, "value": {"codigo_curva": "6453", "nome_curva": "CUI_KLm0_RM01", "data_liberacao": "20261211", "data_inclusao": "2026-12-11T18:00:00Z"}}},
-  {"payload": {"key": null, "value": {"codigo_curva": "6453", "nome_curva": "CUI_KLm0_RM01", "data_liberacao": "20261210", "data_inclusao": "2026-12-10T18:00:00Z"}}},
-  {"payload": {"key": null, "value": {"codigo_curva": "6453", "nome_curva": "CUI_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}},
-  {"payload": {"key": null, "value": {"codigo_curva": "2305", "nome_curva": "USD_KLm0_RM01", "data_liberacao": "20261211", "data_inclusao": "2026-12-11T18:00:00Z"}}},
-  {"payload": {"key": null, "value": {"codigo_curva": "2305", "nome_curva": "USD_KLm0_RM01", "data_liberacao": "20261210", "data_inclusao": "2026-12-10T18:00:00Z"}}},
-  {"payload": {"key": null, "value": {"codigo_curva": "2305", "nome_curva": "USD_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}
-]
-
-
-
-
-
+{
+  "_comentario": "SÓ PARA TESTE EM DEV (CURVAS_MUREX_CONFIG=curvas_murex_dev_teste.json). Curvas com pontos reais em DEV: ITLUP (configuração real do Alex), CUI e USD_KLm0 (valores PROVISÓRIOS marcados com TESTE, até o Alex confirmar currency/type/generator). BRL_BRm0 mantida para as mensagens de teste antigas da fila. Não usar em HOM/PROD.",
+  "6475": {
+    "nome_curva": "ITLUP_KLm0_RM01",
+    "currency": "UYU",
+    "type": "Dep.Gen.",
+    "generator": "UYU ITLUP CURVE"
+  },
+  "6453": {
+    "nome_curva": "CUI_KLm0_RM01",
+    "currency": "UYU",
+    "type": "Dep.Gen.",
+    "generator": "TESTE UYU CUI CURVE"
+  },
+  "2305": {
+    "nome_curva": "USD_KLm0_RM01",
+    "currency": "USD",
+    "type": "TESTE",
+    "generator": "TESTE USD_KLm0"
+  },
+  "teste-BRL_BRm0": {
+    "nome_curva": "BRL_BRm0",
+    "currency": "BRL",
+    "type": "TESTE",
+    "generator": "TESTE BRL_BRm0"
+  },
+  "1216": {
+    "nome_curva": "BRL_BRm0",
+    "currency": "BRL",
+    "type": "TESTE",
+    "generator": "TESTE BRL_BRm0"
+  }
+}
 
 
 # gravardadosmurexuruguai — pacote completo para o repositório novo

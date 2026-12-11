@@ -1,3 +1,6 @@
+Oi, Well! A Lambda do XML já está pronta para ler o template e gravar o XML em bucket S3, mas os buckets ainda não foram criados. Hoje, em DEV, o template vai no pacote e o XML fica numa pasta temporária, só para validar o fluxo. Falta definir o destino final do XML (S3, EFS ou on-premises). Com isso definido, crio os buckets pelo Terraform. Você prefere assim, ou vocês criam por outro caminho?
+
+
 Oi, El, tudo bem?
 
 Conversei com o Fabinho sobre o bloqueio da esteira da obterdadoscurva para HOM (erro 17513 no AppSec: a Sigla-App MX3-L1041 já está associada ao repo itau-mx3-app-lambda-produtor-kafka-swap). Ele me explicou que só pode haver um repositório por Sigla-App e que temos dois caminhos:

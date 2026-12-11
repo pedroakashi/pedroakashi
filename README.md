@@ -1,5 +1,6 @@
+
 fields @timestamp, @message
-| filter @message like /6475|entregue|rro/
+| filter @message like /5d335766-f5a9-11f1-972f-cdad9cc1f897/
 | sort @timestamp desc
 | limit 20
 

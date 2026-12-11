@@ -1,3 +1,22 @@
+
+
+Oi, Fabinho, tudo bem?
+
+Estou com a Lambda de captura de curvas (repo itau-mx3-app-lambdacurvaobterdadoscurva) e preciso subir para homologação para fazer um teste. Só que, quando a esteira roda, o Security compliance (AppSec) trava com o erro 17513: a Sigla-App MX3-L1041, que estou usando, já está associada ao repo itau-mx3-app-lambda-produtor-kafka-swap, e só pode haver um repositório por Sigla-App.
+
+Vi que você estava mexendo nesse repositório. Como a gente pode resolver? Você sabe se existe outra Sigla-App livre para eu usar, ou quem consegue cadastrar uma nova para o meu repo?
+
+Valeu!
+
+
+
+
+
+
+
+
+
+
 version: 0.2
 
 phases:

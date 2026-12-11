@@ -1,4 +1,3 @@
-
 version: 0.2
 
 phases:
@@ -6,23 +5,27 @@ phases:
     runtime-versions:
       python: 3.12
     commands:
+      - cd "$CODEBUILD_SRC_DIR"
+      - mkdir -p reports
+      - ls
       - python --version
       - pip install -r app/requirements-tests.txt
   build:
     commands:
-      - mkdir -p reports
-      - cd app && python -m pytest tests -q --junitxml=../reports/junit-obterdadoscurva.xml
+      - cd "$CODEBUILD_SRC_DIR/app"
+      - python -m pytest tests -q --junitxml="$CODEBUILD_SRC_DIR/reports/junit-obterdadoscurva.xml"
 
 reports:
   testes-obterdadoscurva:
     files:
-      - 'reports/junit-obterdadoscurva.xml'
+      - 'junit-obterdadoscurva.xml'
+    base-directory: 'reports'
     file-format: 'JUNITXML'
 
-
-
-
-
+artifacts:
+  files:
+    - '**/*'
+  base-directory: 'reports'
 
 
 

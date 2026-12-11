@@ -1,3 +1,21 @@
+[
+  {"payload": {"key": null, "value": {"codigo_curva": "6475", "nome_curva": "ITLUP_KLm0_RM01", "data_liberacao": "20261211", "data_inclusao": "2026-12-11T18:00:00Z"}}},
+  {"payload": {"key": null, "value": {"codigo_curva": "6475", "nome_curva": "ITLUP_KLm0_RM01", "data_liberacao": "20261210", "data_inclusao": "2026-12-10T18:00:00Z"}}},
+  {"payload": {"key": null, "value": {"codigo_curva": "6475", "nome_curva": "ITLUP_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}},
+  {"payload": {"key": null, "value": {"codigo_curva": "6453", "nome_curva": "CUI_KLm0_RM01", "data_liberacao": "20261211", "data_inclusao": "2026-12-11T18:00:00Z"}}},
+  {"payload": {"key": null, "value": {"codigo_curva": "6453", "nome_curva": "CUI_KLm0_RM01", "data_liberacao": "20261210", "data_inclusao": "2026-12-10T18:00:00Z"}}},
+  {"payload": {"key": null, "value": {"codigo_curva": "6453", "nome_curva": "CUI_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}},
+  {"payload": {"key": null, "value": {"codigo_curva": "2305", "nome_curva": "USD_KLm0_RM01", "data_liberacao": "20261211", "data_inclusao": "2026-12-11T18:00:00Z"}}},
+  {"payload": {"key": null, "value": {"codigo_curva": "2305", "nome_curva": "USD_KLm0_RM01", "data_liberacao": "20261210", "data_inclusao": "2026-12-10T18:00:00Z"}}},
+  {"payload": {"key": null, "value": {"codigo_curva": "2305", "nome_curva": "USD_KLm0_RM01", "data_liberacao": "20261209", "data_inclusao": "2026-12-09T18:00:00Z"}}}
+]
+
+
+
+
+
+
+
 # gravardadosmurexuruguai — pacote completo para o repositório novo
 
 Lambda que consome a fila `murex-curves-queue-<ambiente>` (onde a `obterdadoscurva` publica a curva com os pilares), monta o XML no formato do Murex e grava o arquivo. Pela arquitetura de referência do guia, o template vem do **bucket "Templates Murex" (S3)** e o XML vai para o **EFS do Murex**. Por enquanto, em DEV, o template vai no pacote e o XML fica numa pasta temporária, para validar o fluxo.

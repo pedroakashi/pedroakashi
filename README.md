@@ -1,36 +1,17 @@
-{
-  "_comentario": "SÓ PARA TESTE EM DEV (CURVAS_MUREX_CONFIG=curvas_murex_dev_teste.json). Curvas com pontos reais em DEV: ITLUP (configuração real do Alex), CUI e USD_KLm0 (valores PROVISÓRIOS marcados com TESTE, até o Alex confirmar currency/type/generator). BRL_BRm0 mantida para as mensagens de teste antigas da fila. Não usar em HOM/PROD.",
-  "6475": {
-    "nome_curva": "ITLUP_KLm0_RM01",
-    "currency": "UYU",
-    "type": "Dep.Gen.",
-    "generator": "UYU ITLUP CURVE"
-  },
-  "6453": {
-    "nome_curva": "CUI_KLm0_RM01",
-    "currency": "UYU",
-    "type": "Dep.Gen.",
-    "generator": "TESTE UYU CUI CURVE"
-  },
-  "2305": {
-    "nome_curva": "USD_KLm0_RM01",
-    "currency": "USD",
-    "type": "TESTE",
-    "generator": "TESTE USD_KLm0"
-  },
-  "teste-BRL_BRm0": {
-    "nome_curva": "BRL_BRm0",
-    "currency": "BRL",
-    "type": "TESTE",
-    "generator": "TESTE BRL_BRm0"
-  },
-  "1216": {
-    "nome_curva": "BRL_BRm0",
-    "currency": "BRL",
-    "type": "TESTE",
-    "generator": "TESTE BRL_BRm0"
-  }
-}
+Fala para a daily (11/12)
+
+"Bom dia, pessoal. Retomando a parte das curvas:
+
+Descobrimos por que as curvas não tinham pontos: o time do IM8 só liberava os pontos em produção, não em DEV nem em homologação. Eles então carregaram três curvas para mim, a ITLUP, a CUI e a USD_KLm0, tanto em DEV quanto em homologação.
+Com isso, a captura síncrona funcionou. As três curvas foram capturadas com os pontos corretos e enviadas para a fila.
+Sobre o modo assíncrono pelo tópico Kafka: do nosso lado o conector e as permissões estão certos. Mas o IM8 está com um problema para notificar em DEV, que vai levar um tempo para ajustar. O Iago se ofereceu para testar em homologação. Combinei com ele que faremos esse teste em HOM assim que tivermos tudo pronto para subir, porque ainda estamos validando a arquitetura em DEV.
+Em paralelo, como agora temos pontos de verdade, vou subir hoje mesmo em DEV a Lambda de gravar dados Murex e validar a geração do XML com dados reais.
+Depois disso, os próximos passos são:
+a conexão com o EFS do Murex, que é onde o XML vai ser entregue;
+o bucket de templates do Murex;
+a tabela no DynamoDB, que ainda não criamos.
+
+É isso."
 
 
 # gravardadosmurexuruguai — pacote completo para o repositório novo

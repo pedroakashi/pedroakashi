@@ -1,15 +1,15 @@
+Oi, El, tudo bem?
 
+Conversei com o Fabinho sobre o bloqueio da esteira da obterdadoscurva para HOM (erro 17513 no AppSec: a Sigla-App MX3-L1041 já está associada ao repo itau-mx3-app-lambda-produtor-kafka-swap). Ele me explicou que só pode haver um repositório por Sigla-App e que temos dois caminhos:
 
-Oi, Fabinho, tudo bem?
+1. Criar uma Sigla-App nova e associar ao repositório que já existe (itau-mx3-app-lambdacurvaobterdadoscurva); ou
+2. Criar um repositório novo, marcando a opção de criar a Sigla-App.
 
-Estou com a Lambda de captura de curvas (repo itau-mx3-app-lambdacurvaobterdadoscurva) e preciso subir para homologação para fazer um teste. Só que, quando a esteira roda, o Security compliance (AppSec) trava com o erro 17513: a Sigla-App MX3-L1041, que estou usando, já está associada ao repo itau-mx3-app-lambda-produtor-kafka-swap, e só pode haver um repositório por Sigla-App.
+Tentei o caminho 2: criei um repositório novo marcando a opção de criar a Sigla-App, mas não apareceu nenhuma sigla criada. O .iupipes.yml veio com "NA", e não encontrei a sigla em outro lugar.
 
-Vi que você estava mexendo nesse repositório. Como a gente pode resolver? Você sabe se existe outra Sigla-App livre para eu usar, ou quem consegue cadastrar uma nova para o meu repo?
+Você sabe se, ao marcar essa opção, a Sigla-App é criada automaticamente (e eu só preciso colocá-la no .iupipes.yml) ou se precisa de algum cadastro ou aprovação no BOH? Se for o caso, você consegue cadastrar uma Sigla-App para as Lambdas de curvas (obterdadoscurva e gravardadosmurexuruguai)?
 
-Valeu!
-
-
-
+Em DEV está tudo funcionando; só a promoção para HOM está bloqueada por isso.
 
 
 

@@ -1,17 +1,7 @@
-Fala para a daily (11/12)
+python -c "import pathlib;[pathlib.Path(p).write_text(''.join(l.lstrip(' \t') for l in pathlib.Path(p).read_text(encoding='utf-8').splitlines(True) if l.strip()),encoding='utf-8',newline='\n') for p in ['tests/dados/itlup_referencia_alex.xml','src/curva_template.xml']]"
 
-"Bom dia, pessoal. Retomando a parte das curvas:
-
-Descobrimos por que as curvas não tinham pontos: o time do IM8 só liberava os pontos em produção, não em DEV nem em homologação. Eles então carregaram três curvas para mim, a ITLUP, a CUI e a USD_KLm0, tanto em DEV quanto em homologação.
-Com isso, a captura síncrona funcionou. As três curvas foram capturadas com os pontos corretos e enviadas para a fila.
-Sobre o modo assíncrono pelo tópico Kafka: do nosso lado o conector e as permissões estão certos. Mas o IM8 está com um problema para notificar em DEV, que vai levar um tempo para ajustar. O Iago se ofereceu para testar em homologação. Combinei com ele que faremos esse teste em HOM assim que tivermos tudo pronto para subir, porque ainda estamos validando a arquitetura em DEV.
-Em paralelo, como agora temos pontos de verdade, vou subir hoje mesmo em DEV a Lambda de gravar dados Murex e validar a geração do XML com dados reais.
-Depois disso, os próximos passos são:
-a conexão com o EFS do Murex, que é onde o XML vai ser entregue;
-o bucket de templates do Murex;
-a tabela no DynamoDB, que ainda não criamos.
-
-É isso."
+findstr /n /r "^ " tests\dados\itlup_referencia_alex.xml src\curva_template.xml
+python -m pytest tests -q
 
 
 # gravardadosmurexuruguai — pacote completo para o repositório novo

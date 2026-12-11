@@ -1,75 +1,16 @@
-Oi, Well! A Lambda do XML já está pronta para ler o template e gravar o XML em bucket S3, mas os buckets ainda não foram criados. Hoje, em DEV, o template vai no pacote e o XML fica numa pasta temporária, só para validar o fluxo. Falta definir o destino final do XML (S3, EFS ou on-premises). Com isso definido, crio os buckets pelo Terraform. Você prefere assim, ou vocês criam por outro caminho?
+# gravardadosmurexuruguai — pacote completo para o repositório novo
 
+Lambda que consome a fila `murex-curves-queue-<ambiente>` (onde a `obterdadoscurva` publica a curva com os pilares), monta o XML no formato do Murex e grava o arquivo. Pela arquitetura de referência do guia, o template vem do **bucket "Templates Murex" (S3)** e o XML vai para o **EFS do Murex**. Por enquanto, em DEV, o template vai no pacote e o XML fica numa pasta temporária, para validar o fluxo.
 
-Oi, El, tudo bem?
+| | |
+|---|---|
+| **Repositório** | troque `<NOME-DO-REPOSITORIO>` pelo nome exato (no `repo_url` do Datadog) |
+| **Sigla-App** | **própria deste repositório**, diferente da `MX3-O1000` da `obterdadoscurva` (um repositório por Sigla-App). Troque `<SIGLA-APP-DA-GRAVARDADOS>` no `.iupipes.yml` e nos `tfvars` |
+| **Lambda** | `gravardadosmurexuruguai` |
+| **Credencial** | **não precisa** de client ID nem de secret: ela não chama o IM8. O acesso à fila vem da role (IAMSR) |
+| **Testes** | 37, sem acesso à AWS: `python -m pytest app\tests -q` |
 
-Conversei com o Fabinho sobre o bloqueio da esteira da obterdadoscurva para HOM (erro 17513 no AppSec: a Sigla-App MX3-L1041 já está associada ao repo itau-mx3-app-lambda-produtor-kafka-swap). Ele me explicou que só pode haver um repositório por Sigla-App e que temos dois caminhos:
-
-1. Criar uma Sigla-App nova e associar ao repositório que já existe (itau-mx3-app-lambdacurvaobterdadoscurva); ou
-2. Criar um repositório novo, marcando a opção de criar a Sigla-App.
-
-Tentei o caminho 2: criei um repositório novo marcando a opção de criar a Sigla-App, mas não apareceu nenhuma sigla criada. O .iupipes.yml veio com "NA", e não encontrei a sigla em outro lugar.
-
-Você sabe se, ao marcar essa opção, a Sigla-App é criada automaticamente (e eu só preciso colocá-la no .iupipes.yml) ou se precisa de algum cadastro ou aprovação no BOH? Se for o caso, você consegue cadastrar uma Sigla-App para as Lambdas de curvas (obterdadoscurva e gravardadosmurexuruguai)?
-
-Em DEV está tudo funcionando; só a promoção para HOM está bloqueada por isso.
-
-
-
-
-
-
-
-version: 0.2
-
-phases:
-  install:
-    runtime-versions:
-      python: 3.12
-    commands:
-      - cd "$CODEBUILD_SRC_DIR"
-      - mkdir -p reports
-      - ls
-      - python --version
-      - pip install -r app/requirements-tests.txt
-  build:
-    commands:
-      - cd "$CODEBUILD_SRC_DIR/app"
-      - python -m pytest tests -q --junitxml="$CODEBUILD_SRC_DIR/reports/junit-obterdadoscurva.xml"
-
-reports:
-  testes-obterdadoscurva:
-    files:
-      - 'junit-obterdadoscurva.xml'
-    base-directory: 'reports'
-    file-format: 'JUNITXML'
-
-artifacts:
-  files:
-    - '**/*'
-  base-directory: 'reports'
-
-
-
-# gravardadosmurexuruguai — Lambda que gera o XML do Murex (curvas)
-
-Consome a fila `murex-curves-queue-dev` (onde a `obterdadoscurva` publica a curva com os pilares), monta o XML no formato do Murex e grava o arquivo.
-
-Mesmo template e mesmo esquema da `obterdadoscurva`: código em `app/`, módulos em `app/src/` (imports `from src...`), testes em `app/tests/`, infra em `infra/`.
-
-**O que já vem ajustado com o que aprendemos no deploy da `obterdadoscurva`:**
-- zonas `sa-east-1b` e `sa-east-1c` (a `1a` está sem IP);
-- sem `layers` no Terraform (o módulo não aceita);
-- `boto3` descomentado no `requirements.txt` (a esteira instala só esse arquivo antes dos testes);
-- `.iupipes.yml` com as contas preenchidas;
-- `testspec-dev.yml` e `testspec-hom.yml` com o bypass do TAAC;
-- Datadog no padrão OnDemand (API key `org-itau-dev-...` definida por nós);
-- gatilho da fila no Terraform, com a fila real no lugar do placeholder;
-- policy com o nome real da fila.
-
-**Esta Lambda não precisa de client ID nem de secret**: ela não chama o IM8. O acesso à fila vem da role (IAMSR).
-
-**Testes:** 37, sem acesso à AWS: `python -m pytest app\tests -q`
+Esta Lambda **ainda não foi publicada** em nenhum ambiente, então não tem `destroy` nem conflito de Terraform: é subir direto no repositório novo.
 
 ---
 
@@ -80,37 +21,17 @@ Mesmo template e mesmo esquema da `obterdadoscurva`: código em `app/`, módulos
 - `tests/testspec-dev.yml` (substituir)
 - `tests/testspec-hom.yml` (substituir)
 
-**`app/`**
-- `lambda_function.py`
-- `requirements.txt`
-- `requirements-tests.txt`
+**`app/`**: `lambda_function.py`, `requirements.txt`, `requirements-tests.txt`
 
-**`app/src/`**
-- `controle_service.py`
-- `curva_template.xml`
-- `curvas_murex.json`
-- `curvas_murex_dev_teste.json`
-- `entrega_service.py`
-- `logger_config.py`
-- `mensagem_model.py`
-- `template_service.py`
-- `xml_curva_service.py`
+**`app/src/`**: `controle_service.py`, `curva_template.xml`, `curvas_murex.json`, `curvas_murex_dev_teste.json`, `entrega_service.py`, `logger_config.py`, `mensagem_model.py`, `template_service.py`, `xml_curva_service.py`
 
-**`app/tests/`**
-- `conftest.py`
-- `test_controle_service.py`
-- `test_entrega_e_template.py`
-- `test_lambda_function.py`
-- `test_xml_curva_service.py`
+**`app/tests/`**: `conftest.py`, `test_controle_service.py`, `test_entrega_e_template.py`, `test_lambda_function.py`, `test_xml_curva_service.py`
 
-**`app/tests/dados/`** (criar a pasta)
-- `evento_teste_sqs.json`
-- `itlup_referencia_alex.xml`
-- `mensagem_teste.json`
+**`app/tests/dados/`** (criar a pasta): `evento_teste_sqs.json`, `itlup_referencia_alex.xml`, `mensagem_teste.json`
 
-**`infra/`**: os 4 arquivos da seção 3.
+**`infra/`**: os arquivos da seção 3.
 
-**Apagar** (são do template e testam um código que não existe mais): `app/src/utils.py`, `app/tests/test_app.py`, `app/tests/test_utils.py`.
+**Apagar** (código de exemplo do template): `app/src/utils.py`, `app/tests/test_app.py`, `app/tests/test_utils.py`.
 
 **Manter:** os `__init__.py` vazios (`app/`, `app/src/`, `app/tests/`), a pasta `.github/` e `tests/performance/`.
 
@@ -120,7 +41,7 @@ Mesmo template e mesmo esquema da `obterdadoscurva`: código em `app/`, módulos
 
 ### `.iupipes.yml`
 
-Igual ao da `obterdadoscurva`. Se lá você já trocou o `sigla-app` ou o `nome-aws`, use os mesmos valores aqui.
+Troque a `<SIGLA-APP-DA-GRAVARDADOS>` e copie o `nome-aws` certo do `.iupipes.yml` da `obterdadospreco`.
 
 ```yaml
 # Preencher todos os campos com (Obrigatorio)
@@ -161,10 +82,10 @@ deploy:
       account: "338890946726"   # Tesourariamurex-dev
       region:  "sa-east-1"      # Região utilizada para deploy
     hom:
-      account: "494148151653"   # CONFERIR com o .iupipes.yml da obterdadospreco
+      account: "494148151653"   # Tesourariamurex-hom
       region:  "sa-east-1"      # Região utilizada para deploy
     prod:
-      account: "140871378767"   # CONFERIR com o .iupipes.yml da obterdadospreco
+      account: "140871378767"   # Tesourariamurex-prod
       region:  "sa-east-1"      # Região utilizada para deploy
 
 quality:
@@ -177,16 +98,20 @@ quality:
 security:
   fortify:
     environment-analyse: 'public_cloud' # Default: 'private_cloud'. Associado a instancia do fortify (Obrigatorio)
-    sigla-app: 'MX3-L1001'              # Sigla app cadastrada no BOH (Obrigatorio)
+    sigla-app: '<SIGLA-APP-DA-GRAVARDADOS>' # Sigla-App propria deste repositorio, diferente da MX3-O1000 (Obrigatorio)
     sigla: 'MX3'                        # Sigla cadastrada no BOH (Obrigatorio)
     nome-aws: 'AWS_APP'                 # TROCAR: copiar o nome-aws do .iupipes.yml da obterdadospreco (Obrigatorio)
-    produto-aws: 'Tesourariamurex'      # Nome da conta AWS (Obrigatorio). CONFERIR com a obterdadospreco
+    produto-aws: 'Tesourariamurex'      # Nome da conta AWS (Obrigatorio)
 
 taac:
   dev:
     failOnError: false ##Em caso de teste com falha, o step do taac apresenta erro(fica vermelho)
     codebuild:
       computeType: "BUILD_GENERAL1_SMALL" ##Tipo de maquina codebuild provisionado para executar o teste
+  hom:
+    failOnError: false
+    codebuild:
+      computeType: "BUILD_GENERAL1_SMALL"
 
 p4all:
   dev:
@@ -199,32 +124,44 @@ p4all:
       computeType: "BUILD_GENERAL1_SMALL"
 ```
 
-### `tests/testspec-dev.yml`
+### `tests/testspec-dev.yml` e `tests/testspec-hom.yml` (iguais)
+
+Rodam os **37 testes reais** e entregam o resultado ao TAAC em formato JUnit. **Passe no validador antes de subir:** https://iuquali.cloud.itau.com.br/taac-mfe/validate
 
 ```yaml
-# Arquivo de Configuração do TAAC
-# Para maiores informações acesse nossa documentação sobre Testspec: https://github-pages-dev.cloud.itau.com.br/itau-pg8-doc-taac-testasacode/
-# Em DEV não são exigidos testes integrados: bypass de teste manual conforme a documentação
-# https://github-pages-dev.cloud.itau.com.br/itau-pg8-doc-taac-testasacode/taac-no-github-actions/configuracao/bypass/
-# Os testes unitários da Lambda (pytest, app/tests) rodam na etapa ci-python / Test da esteira.
-
 version: 0.2
 
 phases:
+  install:
+    runtime-versions:
+      python: 3.12
+    commands:
+      - cd "$CODEBUILD_SRC_DIR"
+      - mkdir -p reports
+      - ls
+      - python --version
+      - pip install -r app/requirements-tests.txt
   build:
     commands:
-      - echo 'Testes executados manualmente'
+      - cd "$CODEBUILD_SRC_DIR/app"
+      - python -m pytest tests -q --junitxml="$CODEBUILD_SRC_DIR/reports/junit-gravardadosmurexuruguai.xml"
+
+reports:
+  testes-gravardadosmurexuruguai:
+    files:
+      - 'junit-gravardadosmurexuruguai.xml'
+    base-directory: 'reports'
+    file-format: 'JUNITXML'
+
+artifacts:
+  files:
+    - '**/*'
+  base-directory: 'reports'
 ```
 
-### `tests/testspec-hom.yml`
+**Plano B**, se o TAAC não aceitar: o bypass manual abaixo. Com ele, para promover, é preciso informar o **ID do plano de teste do Hopper na GMUD**.
 
 ```yaml
-# Arquivo de Configuração do TAAC
-# Para maiores informações acesse nossa documentação sobre Testspec: https://github-pages-dev.cloud.itau.com.br/itau-pg8-doc-taac-testasacode/
-# Bypass de teste manual (o TAAC valida a sintaxe dos dois testspecs). Em HOM/PROD os testes integrados serão exigidos na GMUD.
-# https://github-pages-dev.cloud.itau.com.br/itau-pg8-doc-taac-testasacode/taac-no-github-actions/configuracao/bypass/
-# Os testes unitários da Lambda (pytest, app/tests) rodam na etapa ci-python / Test da esteira.
-
 version: 0.2
 
 phases:
@@ -239,20 +176,23 @@ phases:
 
 | Arquivo | O que fazer |
 |---|---|
-| `infra/inventories/dev/terraform.tfvars` | trocar o bloco de cima e o `datadog_configuration` pelos trechos abaixo; o resto (egress, CodeDeploy) fica como veio |
-| `infra/variables.tf` | acrescentar no fim as 3 variáveis |
-| `infra/main.tf` | 2 linhas dentro do `module "lambda"` + o gatilho no fim do arquivo |
-| `infra/iamsr/policy/policy-lambda-iamsr.json` | substituir o arquivo inteiro |
+| `infra/inventories/dev/terraform.tfvars` | trocar o bloco de cima e o `datadog_configuration` (3.1); o resto (egress, CodeDeploy com `deployment_alias = "dev"`) fica como veio |
+| `infra/inventories/hom/terraform.tfvars` | mesma coisa com os valores de HOM (3.2) e `deployment_alias = "hom"` |
+| `infra/variables.tf` | acrescentar no fim as 3 variáveis (3.3) |
+| `infra/main.tf` | 2 linhas dentro do `module "lambda"` + o gatilho da fila no fim do arquivo (3.4). **Sem `layers`** |
+| `infra/iamsr/policy/policy-lambda-iamsr.json` | substituir o arquivo inteiro (3.5) |
 
-### Por que essa configuração no primeiro teste em DEV
+### Por que essa configuração
 - `TABLE_NAME` vazio: a captura também está sem DynamoDB, então a mensagem chega completa (curva + pilares).
-- `DESTINO=local` + `SAIDA_DIR=/tmp/curvas_xml`: grava o XML no `/tmp` da Lambda, que é temporário. Serve para validar fila → XML: o **nome, o tamanho e o hash** do arquivo aparecem no log. O destino final (EFS, S3 ou API on-premises) ainda está em definição.
-- `TEMPLATES_BUCKET` vazio: usa o `curva_template.xml` que vai no pacote.
-- `CURVAS_MUREX_CONFIG=curvas_murex_dev_teste.json`: configuração Murex de teste (ITLUP real + BRL_BRm0 provisória, com o código de teste `teste-BRL_BRm0` e com o código real `1216`). **Não usar em HOM/PROD**: lá a variável fica vazia e vale o `curvas_murex.json`.
-- `timeout = 25`: a AWS só cria o gatilho se o **tempo limite de visibilidade da fila for ≥ timeout da Lambda**. O padrão da fila é 30 s. Gerar o XML leva menos de 1 s por curva.
-- Gatilho com `ReportBatchItemFailures`: só a mensagem com erro volta para a fila (e vai para a DLQ depois de 3 tentativas).
+- `DESTINO=local` + `SAIDA_DIR=/tmp/curvas_xml`: grava o XML no `/tmp` da Lambda, que é temporário. O **nome, o tamanho e o hash** do arquivo aparecem no log. O destino final é o **EFS do Murex** (seção 7).
+- `TEMPLATES_BUCKET` vazio: usa o `curva_template.xml` do pacote. Depois passa a ler do bucket "Templates Murex".
+- `CURVAS_MUREX_CONFIG=curvas_murex_dev_teste.json` **só em DEV**: configuração de teste com a ITLUP real e a BRL_BRm0 provisória (códigos `teste-BRL_BRm0` e `1216`), porque só a BRL_BRm0 tem pontos em DEV. Em HOM fica vazia e vale o `curvas_murex.json`.
+- `timeout = 25`: a AWS só cria o gatilho se o **tempo limite de visibilidade da fila for ≥ timeout da Lambda** (o padrão da fila é 30 s). Gerar o XML leva menos de 1 s por curva.
+- Gatilho com `ReportBatchItemFailures`: só a mensagem com erro volta para a fila, e vai para a DLQ depois de 3 tentativas.
 
-### `infra/inventories/dev/terraform.tfvars`, bloco de cima
+### 3.1 `infra/inventories/dev/terraform.tfvars`
+
+**Bloco de cima:**
 
 ```hcl
 #################################################################################
@@ -285,9 +225,7 @@ memory_size     = 512
 fila_curvas_arn = "arn:aws:sqs:sa-east-1:338890946726:murex-curves-queue-dev"
 ```
 
-### `infra/inventories/dev/terraform.tfvars`, bloco do Datadog
-
-Troque `<NOME-DO-REPOSITORIO>` pelo nome do repositório. Deixe **um único** `enable = true`.
+**Bloco do Datadog** (um único `enable = true`):
 
 ```hcl
 datadog_configuration = {
@@ -301,7 +239,7 @@ datadog_configuration = {
     "fluxo"          = "gravardadosmurexuruguai"
     "cloud_provider" = "aws"
     "account_id"     = "338890946726"
-    "sigla_app"      = "MX3-L1041"
+    "sigla_app"      = "<SIGLA-APP-DA-GRAVARDADOS>"
     "repo_url"       = "https://github.com/itau-corp/<NOME-DO-REPOSITORIO>"
     "env"            = "dev"
   }
@@ -311,7 +249,70 @@ datadog_configuration = {
 }
 ```
 
-### `infra/variables.tf` (acrescentar no fim)
+### 3.2 `infra/inventories/hom/terraform.tfvars`
+
+**Bloco de cima:**
+
+```hcl
+#################################################################################
+# Configurações básicas do recurso no ambiente de Homologação
+#################################################################################
+availability_zones = ["sa-east-1b", "sa-east-1c"]
+function_name      = "gravardadosmurexuruguai"
+runtime            = "python3.12"
+handler            = "lambda_function.lambda_handler"
+description        = "Consome a SQS de curvas e gera o XML do Murex Uruguai"
+account_name       = "Tesourariamurex"
+environment_variables = {
+  "ENVIRONMENT"         = "HOM",
+  "VALIDATE"            = "TRUE",
+  "AWS_REGION_NAME"     = "sa-east-1",
+  "TABLE_NAME"          = "",
+  "DESTINO"             = "local",
+  "SAIDA_DIR"           = "/tmp/curvas_xml",
+  "TEMPLATES_BUCKET"    = "",
+  "CURVAS_MUREX_CONFIG" = "",
+  "LOG_JSON"            = "true"
+}
+owner_team_email = "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
+tech_team_email  = "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
+squad_id         = "Plataforma Offshore"
+sigla            = "mx3"
+
+timeout         = 25
+memory_size     = 512
+fila_curvas_arn = "arn:aws:sqs:sa-east-1:494148151653:murex-curves-queue-hom"
+```
+
+**Bloco do Datadog:**
+
+```hcl
+datadog_configuration = {
+  enable = true
+  tags = {
+    "sigla"          = "mx3"
+    "squad"          = "Plataforma Offshore"
+    "condominio"     = "devops"
+    "produto"        = "Tesourariamurex"
+    "jornada"        = "integracao-curvas"
+    "fluxo"          = "gravardadosmurexuruguai"
+    "cloud_provider" = "aws"
+    "account_id"     = "494148151653"
+    "sigla_app"      = "<SIGLA-APP-DA-GRAVARDADOS>"
+    "repo_url"       = "https://github.com/itau-corp/<NOME-DO-REPOSITORIO>"
+    "env"            = "hom"
+  }
+  api_key       = "org-itau-hom-mx3-tesourariamurex-gravardadosmurexuruguai"
+  service       = "curvas-mx3-gravardadosmurexuruguai"
+  trace_enabled = false
+}
+```
+
+No bloco do CodeDeploy: `deployment_alias = "hom"`.
+
+**Precisa existir em HOM antes do deploy:** a fila `murex-curves-queue-hom` e a DLQ (visibilidade ≥ 25 s, DLQ com 3 tentativas). E o `curvas_murex.json` precisa ter a configuração Murex (currency, type, generator) das curvas que forem testadas em HOM; hoje só a ITLUP está confirmada pelo Alex.
+
+### 3.3 `infra/variables.tf` (acrescentar no fim)
 
 ```hcl
 variable "timeout" {
@@ -331,9 +332,9 @@ variable "fila_curvas_arn" {
 }
 ```
 
-### `infra/main.tf`
+### 3.4 `infra/main.tf`
 
-**1. Dentro do `module "lambda" { ... }`**, junto com as outras linhas:
+**1. Dentro do `module "lambda" { ... }`:**
 
 ```hcl
   timeout     = var.timeout
@@ -357,7 +358,9 @@ resource "aws_lambda_event_source_mapping" "fila_curvas" {
 }
 ```
 
-### `infra/iamsr/policy/policy-lambda-iamsr.json`
+### 3.5 `infra/iamsr/policy/policy-lambda-iamsr.json` (substituir tudo)
+
+O `*` no lugar da conta faz a mesma policy valer em DEV, HOM e PROD.
 
 ```json
 {
@@ -372,24 +375,33 @@ resource "aws_lambda_event_source_mapping" "fila_curvas" {
                 "sqs:GetQueueAttributes",
                 "sqs:ChangeMessageVisibility"
             ],
-            "Resource": "arn:aws:sqs:sa-east-1:338890946726:murex-curves-queue-dev"
+            "Resource": "arn:aws:sqs:sa-east-1:*:murex-curves-queue-*"
         },
         {
             "Sid": "ControleCurvasDynamoDB",
             "Effect": "Allow",
-            "Action": ["dynamodb:GetItem", "dynamodb:UpdateItem"],
+            "Action": [
+                "dynamodb:GetItem",
+                "dynamodb:UpdateItem"
+            ],
             "Resource": "*"
         },
         {
             "Sid": "LerTemplatesEGravarXml",
             "Effect": "Allow",
-            "Action": ["s3:GetObject", "s3:PutObject"],
+            "Action": [
+                "s3:GetObject",
+                "s3:PutObject"
+            ],
             "Resource": "*"
         },
         {
             "Sid": "DecifrarFilaETabela",
             "Effect": "Allow",
-            "Action": ["kms:Decrypt", "kms:GenerateDataKey"],
+            "Action": [
+                "kms:Decrypt",
+                "kms:GenerateDataKey"
+            ],
             "Resource": "*"
         },
         {
@@ -414,33 +426,30 @@ resource "aws_lambda_event_source_mapping" "fila_curvas" {
 
 ## 4. Subir pelo GitHub Desktop
 
-1. **Current branch > New branch**: `feature/gravardados-inicial` (a partir da `develop`).
-2. Cole os arquivos nas pastas da seção 1 e apague os 3 do template.
-3. Rode os testes no terminal do VS Code: `python -m pytest app\tests -q` → **37 passed**.
-4. **Commit to feature/gravardados-inicial** → **Push origin**.
-5. O bot abre o PR para a `develop`. Espere os checks (build, test, terraform plan) ficarem verdes.
-6. **Antes do merge**, faça a seção 5.
-7. Merge do PR → o workflow `2-develop` faz o deploy em DEV.
+1. **Clone** o repositório novo e crie a branch `feature/gravardados-inicial` a partir da `develop`.
+2. Cole os arquivos das seções 1 a 3 e apague os 3 do template.
+3. Rode os testes: `python -m pytest app\tests -q` → **37 passed**.
+4. **Commit**, **Publish branch**. O bot abre o PR para a `develop`.
+5. **Antes do merge**, faça a seção 5.
+6. Merge. O `2 - [DEV] Build & Deploy` faz o deploy em DEV.
 
-**Erros que já vimos na `obterdadoscurva` e o que fazer:**
-
-| Erro | Solução |
+| Erro | O que fazer |
 |---|---|
+| `17513` Sigla-App associada a outro repositório | a sigla não é própria deste repositório |
 | `No module named 'boto3'` no test | conferir o `boto3` descomentado no `requirements.txt` |
-| `InvalidBucketName ACCOUNT_ID_DEV...` | `.iupipes.yml` sem as contas preenchidas |
+| `InvalidBucketName ACCOUNT_ID_...` | `.iupipes.yml` sem as contas |
 | `Unsupported argument "layers"` | tirar `layers` do `main.tf`/`variables.tf` |
-| `RolesPerAccount` | cota de roles da conta: pedir aumento (Foundations, via Well/El) e rodar de novo |
-| `subnet ... out of IP addresses` | tirar a zona `sa-east-1a` |
-| TAAC "testspec com sintaxe inválida" | conferir os dois testspecs (dev e hom) |
-| Artifactory 502 no `terraform init` | instabilidade: **Re-run jobs** |
-| `Queue visibility timeout ... is less than Function timeout` | fila com visibilidade menor que 25 s: ver seção 5 |
+| `Queue visibility timeout ... is less than Function timeout` | fila com visibilidade menor que 25 s (seção 5) |
+| `subnet ... out of IP addresses` | tirar a zona sem IP |
+| TAAC "sintaxe inválida" | validador do TAAC; plano B: bypass |
+| Artifactory 502 | instabilidade: **Re-run jobs** |
 
 ---
 
 ## 5. Antes do merge
 
-1. **Visibilidade da fila:** SQS > `murex-curves-queue-dev` > **Detalhes** > **Tempo limite de visibilidade**. Precisa ser **≥ 25 s** (o padrão é 30 s).
-2. **Mensagens que já estão na fila:** assim que o gatilho for criado, a Lambda consome as mensagens da BRL_BRm0 que estão lá. Isso é bom, porque vira o primeiro teste. Se alguma delas já tiver ido para a DLQ, ela fica lá: **limpe a `murex-curves-queue-dev-dlq`** para começar do zero.
+1. **Visibilidade da fila:** SQS > `murex-curves-queue-dev` > **Detalhes** > **Tempo limite de visibilidade** ≥ **25 s**.
+2. **Mensagens na fila:** assim que o gatilho for criado, a Lambda consome as mensagens da BRL_BRm0 que estão lá, e isso vira o primeiro teste. **Limpe a DLQ** (`murex-curves-queue-dev-dlq`), se tiver algo, para começar do zero.
 
 ---
 
@@ -452,32 +461,28 @@ resource "aws_lambda_event_source_mapping" "fila_curvas" {
    [{"payload": {"key": null, "value": {"codigo_curva": "teste-BRL_BRm0", "nome_curva": "BRL_BRm0", "data_liberacao": "20261202", "data_inclusao": "2026-12-02T18:00:00Z"}}}]
    ```
 2. A captura publica na fila e o gatilho chama a `gravardadosmurexuruguai` sozinho, em poucos segundos.
-3. **Fila vazia** (SQS > Pesquisar mensagens) e **DLQ vazia** = funcionou.
+3. **Fila vazia** e **DLQ vazia** = funcionou.
 
 **Teste 2: só a Lambda do XML, pelo console**
-- Lambda `gravardadosmurexuruguai` > **Testar** (síncrono) com o conteúdo do arquivo `app/tests/dados/evento_teste_sqs.json` (ITLUP, mensagem sintética).
-- Resultado esperado: `"batchItemFailures": []` e `"status": "ENTREGUE"`, com o nome do arquivo `ITLUP_KLm0_RM01_20261126_v1_20261126T180500Z.xml`.
+- Lambda `gravardadosmurexuruguai` > **Testar** (síncrono) com o conteúdo de `app/tests/dados/evento_teste_sqs.json` (ITLUP, mensagem sintética).
+- Esperado: `"batchItemFailures": []` e `"status": "ENTREGUE"`, com o arquivo `ITLUP_KLm0_RM01_20261126_v1_20261126T180500Z.xml`.
 
-**Onde ver os logs:** o grupo de logs é criado na classe *Infrequent Access*, que não mostra os streams no console. Use **CloudWatch > Logs Insights**, grupo `/aws/lambda/gravardadosmurexuruguai`, período de 1 h:
+**Logs** (classe *Infrequent Access*: use o **Logs Insights**, grupo `/aws/lambda/gravardadosmurexuruguai`):
 ```
 fields @timestamp, @message
 | filter @message like /Início|entregue|Falha|Erro|Término/
 | sort @timestamp desc
 | limit 50
 ```
-A linha **"XML da curva entregue."** traz o nome do arquivo, o tamanho, o hash e o correlation ID, que é o mesmo da captura. Para seguir uma curva pelas duas Lambdas, filtre pelo correlation ID.
-
-**Se der erro:** a mensagem volta para a fila e, depois de 3 tentativas, vai para a DLQ. O motivo está na linha "Falha ao gravar curva." do log.
+A linha **"XML da curva entregue."** traz o nome do arquivo, o tamanho, o hash e o **correlation ID**, o mesmo da captura. Se der erro, o motivo está em "Falha ao gravar curva.", com o mesmo correlation ID.
 
 ---
 
-## 7. Pendências (não bloqueiam o DEV)
+## 7. Próximo passo: template no S3 e XML no EFS
 
-- **Destino final do XML** (EFS, S3 ou API on-premises): hoje grava no `/tmp`. Quando for definido, muda só `DESTINO` (+ `SAIDA_BUCKET` para S3) e a policy.
-- **DynamoDB** (`TABLE_NAME`): criar a tabela pelo Terraform e ligar nas duas Lambdas ao mesmo tempo. Com ela, a captura passa a mandar a mensagem leve (pk/sk).
-- **`curvas_murex.json`**: preencher currency, type e generator das curvas do escopo (hoje só a ITLUP está confirmada pelo Alex).
-- **Sigla-App** própria do repositório (pendente com o El).
-- **Alarme**: Lambda `Errors` + mensagens na DLQ (o grupo de logs Infrequent Access não aceita filtro de métrica).
+**Template ("Bucket - Templates Murex"):** se o bucket já existir (pode ser o mesmo da de preços), basta configurar `TEMPLATES_BUCKET` com o nome do bucket, `TEMPLATES_PREFIX` (por exemplo `templates-xml-murex/`) e `TEMPLATE_CURVA` (`curva_template.xml`), e subir o arquivo uma vez. A Lambda só precisa de `s3:GetObject` nele.
+
+**XML (Murex EFS):** configurar `DESTINO = "efs"` e `SAIDA_DIR` com a pasta dentro do EFS (por exemplo `/mnt/murex/curvas`). A gravação já é atômica e não duplica. Falta receber o **ID do file system**, o **access point** e a **pasta de destino**, e confirmar se o módulo de Lambda aceita a configuração de EFS. Na policy entram `elasticfilesystem:ClientMount` e `elasticfilesystem:ClientWrite`.
 
 ---
 

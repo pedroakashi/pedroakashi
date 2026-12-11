@@ -1,8 +1,7 @@
-python -c "import pathlib;[pathlib.Path(p).write_text(''.join(l.lstrip(' \t') for l in pathlib.Path(p).read_text(encoding='utf-8').splitlines(True) if l.strip()),encoding='utf-8',newline='\n') for p in ['tests/dados/itlup_referencia_alex.xml','src/curva_template.xml']]"
-
-findstr /n /r "^ " tests\dados\itlup_referencia_alex.xml src\curva_template.xml
-python -m pytest tests -q
-
+fields @timestamp, @message
+| filter @message like /6475|entregue|rro/
+| sort @timestamp desc
+| limit 20
 
 # gravardadosmurexuruguai — pacote completo para o repositório novo
 

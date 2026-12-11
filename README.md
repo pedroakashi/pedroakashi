@@ -1,3 +1,6 @@
+Obrigado por carregar os pontos em DEV, a captura funcionou com a ITLUP, a CUI e a USD_KLm0. Agora queria validar o fluxo pelo tópico: vocês conseguem liberar (ou republicar) uma dessas curvas em DEV, para gerar um evento no tópico gestao-de-riscos-informacao-calculo-curva-disponibilizada?
+
+
 [
   {"payload": {"key": null, "value": {"codigo_curva": "6475", "nome_curva": "ITLUP_KLm0_RM01", "data_liberacao": "20261211", "data_inclusao": "2026-12-11T18:00:00Z"}}},
   {"payload": {"key": null, "value": {"codigo_curva": "6475", "nome_curva": "ITLUP_KLm0_RM01", "data_liberacao": "20261210", "data_inclusao": "2026-12-10T18:00:00Z"}}},

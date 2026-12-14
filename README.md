@@ -1,16 +1,5 @@
-Fala para a daily (14/12)
-
-"Bom dia, pessoal. Sobre as curvas:
-
-• O fluxo está funcionando de ponta a ponta em DEV, com o DynamoDB. A captura busca a curva no IM8, calcula PU, fator e a taxa que o Nacho pediu, grava tudo na tabela e manda para a fila. A gravação lê a curva da tabela e gera o XML.
-• Agora estamos validando a geração do XML que vai ser entregue ao Murex. Subi as duas Lambdas com a versão nova e as curvas de teste foram processadas e marcadas como entregues na tabela. A proteção contra duplicidade também funcionou.
-• Mandei para o Alex a explicação do cálculo da taxa, para ele validar.
-
-O que falta:
-
-• O bucket de templates e o EFS do Murex. Hoje o XML fica numa pasta temporária da Lambda; com o EFS, ele vai direto para onde o Murex lê. O código já está pronto para os dois, e já mandei para o Well o que preciso para configurar.
-• Do Alex: a configuração Murex da CUI e da USD_KLm0, e a confirmação da capitalização.
-• Depois, HOM e o teste do tópico Kafka com o Iago
+Se perguntarem como a taxa é calculada:
+"O fator é 100 mil dividido pelo PU. A taxa é o fator elevado à base sobre os dias, menos 1, vezes 100. A base é 360 com dias corridos, ou 252 com dias úteis, conforme o cadastro da curva. Exemplo: no vértice de 1 ano da ITLUP, o PU é 94.117,65, o fator dá 1,0625 e a taxa dá 6,25%, que é igual ao XML de referência do Alex."
 
 Situação: a **`obterdadoscurva`** já foi para DEV com a taxa e o tfvars do DynamoDB. A **`gravardadosmurexuruguai`** ainda não foi alterada pelo repo, mas continua com o `TABLE_NAME` que foi colocado pelo console. Por isso já dá para testar o fluxo completo agora.
 

@@ -1,196 +1,179 @@
-# obterdadoscurva — cálculo da taxa nos pilares
+# Depois do deploy da `obterdadoscurva` (taxa + DynamoDB)
 
-Alteração pedida pelo Nath na daily de 11/12/2026: além de PU e fator, a captura passa a trazer a **taxa (%)** de cada pilar.
+Situação: a **`obterdadoscurva`** já foi para DEV com a taxa e o tfvars do DynamoDB. A **`gravardadosmurexuruguai`** ainda não foi alterada pelo repo, mas continua com o `TABLE_NAME` que foi colocado pelo console. Por isso já dá para testar o fluxo completo agora.
 
-A API do IM8 devolve só o PU (`vlr_pont` / `valorPonto`). A taxa é **calculada** com a convenção da curva que vem do `cadastrocurvas` (`DC - 360`, `DU - 252`):
-
-- Fator = 100000 / PU
-- Exponencial (padrão): taxa = (fator ^ (base / dias) − 1) × 100
-- Linear (variável `CAPITALIZACAO = "linear"`): taxa = (fator − 1) × base / dias × 100
-- DC usa dias corridos; DU usa dias úteis. Convenção desconhecida: `taxa = null` (não inventa valor).
-
-**Pendente:** confirmar com o Alex se a capitalização de cada curva é exponencial ou linear.
-
-A Lambda de gravar dados já usa o campo `taxa` do pilar quando ele vem preenchido (mesma fórmula), então não precisa mexer nela.
-
-**Testes:** 57 passed (4 novos).
+Ordem: **layer do CA → conferir as variáveis → testar → conferir a tabela com a taxa → persistir o `TABLE_NAME` no repo da gravação.**
 
 ---
 
-## 1. `app/src/pilares_service.py` (substituir o arquivo inteiro)
+## PASSO 1: Readicionar a layer do CA na captura (obrigatório depois de todo deploy)
 
-```python
-import os
-import re
-from datetime import datetime
+1. Console → **Lambda** → **`obterdadoscurva`** → aba **Código** → role até o fim → seção **Camadas**.
+2. Se **não** aparecer `cloudsec-itau-ca-bundle-lambda-layer`:
+   1. **Adicionar uma camada**
+   2. Marque **Especificar um ARN**
+   3. Cole:
+      ```
+      arn:aws:lambda:sa-east-1:984688426935:layer:cloudsec-itau-ca-bundle-lambda-layer:15
+      ```
+   4. **Verificar** → **Adicionar**.
+3. **Conferir:** em **Camadas** aparece `cloudsec-itau-ca-bundle-lambda-layer`, versão **15**.
 
-from src.logger_config import logger
+---
 
-FATOR_BASE = 100000      # documentação: Fator = 100000 / PU (cálculo feito pelo sistema consumidor)
+## PASSO 2: Conferir as variáveis da captura
 
+**`obterdadoscurva`** → aba **Configuração** → menu da esquerda **Variáveis de ambiente**. Tem que estar assim:
 
-class RespostaPontosInvalida(ValueError):
-    pass
+| Chave | Valor |
+|---|---|
+| `TABLE_NAME` | `murex-curves-capture-dev` |
+| `TTL_DIAS` | `90` |
+| `CAPITALIZACAO` | `exponencial` |
 
+Se alguma estiver faltando ou diferente, o tfvars não foi aplicado como esperado: **pare e mande o print**.
 
-def _convencao(convencao_prazo):
-    """'DC - 360' -> ('dias_corridos', 360); 'DU - 252' -> ('dias_uteis', 252); desconhecida -> None."""
-    m = re.search(r"(DC|DU)\D*(\d{3})", str(convencao_prazo or "").upper())
-    if not m:
-        return None
-    return ("dias_uteis" if m.group(1) == "DU" else "dias_corridos"), int(m.group(2))
+---
 
+## PASSO 3: Conferir a gravação (sem mudar nada)
 
-def calcular_taxa(pilar, convencao_prazo):
-    """Taxa em % a partir do PU (a API do IM8 só devolve o PU; a taxa é calculada).
-    Fator = 100000 / PU. Base e prazo vêm da convenção da curva (cadastrocurvas: 'DC - 360', 'DU - 252').
-      exponencial (padrão): taxa = (fator ** (base / dias) - 1) * 100
-      linear (CAPITALIZACAO=linear): taxa = (fator - 1) * base / dias * 100
-    PENDENTE (Alex): confirmar a capitalização de cada curva. Convenção desconhecida -> None (não inventa taxa)."""
-    convencao = _convencao(convencao_prazo)
-    if not convencao:
-        return None
-    campo_dias, base = convencao
-    try:
-        dias = int(pilar.get(campo_dias))
-    except (TypeError, ValueError):
-        return None
-    if dias <= 0:
-        return None
-    fator = pilar["fator"]
-    if os.getenv("CAPITALIZACAO", "exponencial").lower() == "linear":
-        return (fator - 1) * base / dias * 100
-    return (fator ** (base / dias) - 1) * 100
+**Lambda** → **`gravardadosmurexuruguai`** → **Configuração** → **Variáveis de ambiente**:
 
+| Chave | Valor |
+|---|---|
+| `TABLE_NAME` | `murex-curves-capture-dev` |
 
-def _data_iso(texto):
-    """'2024-11-12' (pricing) ou '07/08/2022 00:00:00' (transfer) -> '2024-11-12'."""
-    texto = str(texto or "").strip()
-    for formato in ("%Y-%m-%d", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y", "%Y-%m-%dT%H:%M:%S"):
-        try:
-            return datetime.strptime(texto[:19] if "T" in texto else texto, formato).strftime("%Y-%m-%d")
-        except ValueError:
-            continue
-    return texto or None
+Se estiver **vazio**: **Editar** → coloque `murex-curves-capture-dev` → **Salvar**. Sem isso a gravação falha com a mensagem leve.
 
+---
 
-def extrair_pontos(resposta):
-    """Normaliza a resposta das duas APIs para uma lista de pontos no mesmo formato.
+## PASSO 4: Testar a captura
 
-    Pricing (pontoscurvas):         {"success", "request", "result": [{dataVencimento, valorPonto, qtdDiasCorridos,
-                                     qtdDiasUteis, indicadorVertice}], "errors"}
-    Transfer (pontotransferencias): {"cod_curv", ..., "txt_objt_vlr_curv": [{dat_vcto, vlr_pont, qtd_dia_crri,
-                                     qtd_dia_util, ind_vrte}]}
-    """
-    if not isinstance(resposta, dict):
-        raise RespostaPontosInvalida("resposta de pontos não é um objeto JSON")
+1. **`obterdadoscurva`** → aba **Testar** → marque **Criar novo evento**.
+2. **Nome do evento**: `pos-deploy-itlup`
+3. Em **JSON do evento**, apague tudo e cole:
 
-    if "result" in resposta:                                       # pricing (BASE / COMPOSTA)
-        if resposta.get("success") is False:
-            raise RespostaPontosInvalida(f"API de pontos retornou success=false: {resposta.get('errors')}")
-        brutos, chaves = resposta.get("result") or [], ("dataVencimento", "valorPonto", "qtdDiasCorridos",
-                                                         "qtdDiasUteis", "indicadorVertice")
-    elif "txt_objt_vlr_curv" in resposta:                          # transfer
-        brutos, chaves = resposta.get("txt_objt_vlr_curv") or [], ("dat_vcto", "vlr_pont", "qtd_dia_crri",
-                                                                    "qtd_dia_util", "ind_vrte")
-    else:
-        raise RespostaPontosInvalida(f"formato de resposta desconhecido (chaves: {list(resposta)[:10]})")
-
-    data, valor, corridos, uteis, vertice = chaves
-    pontos = []
-    for p in brutos:
-        if not isinstance(p, dict):
-            continue
-        pontos.append({"data_vencimento": _data_iso(p.get(data)), "pu": p.get(valor),
-                       "dias_corridos": p.get(corridos), "dias_uteis": p.get(uteis),
-                       "vertice": int(p.get(vertice) or 0) == 1})
-    return pontos
-
-
-def filtrar_pilares(resposta, convencao_prazo=None):
-    """Mantém só os vértices (indicadorVertice = 1), calcula o Fator = 100000 / PU e a taxa (%) pela convenção.
-    Guia, seção 6.3: PU zerado (ou inválido) é ERRO FUNCIONAL da curva inteira, nunca descarte nem divisão
-    automática; assim a curva não vai para o Murex com pilar faltando. Vértice com prazo 0 (o próprio dia) não
-    é vencimento e fica de fora. Devolve (pontos_normalizados, pilares)."""
-    pontos = extrair_pontos(resposta)
-    pilares = []
-    for p in pontos:
-        if not p["vertice"]:
-            continue                                               # ponto interpolado
-        try:
-            dias = int(p["dias_corridos"])
-        except (TypeError, ValueError):
-            raise RespostaPontosInvalida(f"vértice com prazo inválido: venc {p['data_vencimento']}, dias {p['dias_corridos']!r}")
-        if dias <= 0:
-            continue                                               # D0: não é vencimento
-        try:
-            pu = float(p["pu"])
-        except (TypeError, ValueError):
-            pu = None
-        if pu is None or pu <= 0:
-            raise RespostaPontosInvalida(f"vértice com PU zerado ou inválido (erro funcional, guia 6.3): "
-                                         f"venc {p['data_vencimento']}, {dias} dc, PU {p['pu']!r}")
-        pilar = {"data_vencimento": p["data_vencimento"], "dias_corridos": dias,
-                 "dias_uteis": p["dias_uteis"], "pu": pu, "fator": FATOR_BASE / pu}
-        pilar["taxa"] = calcular_taxa(pilar, convencao_prazo)
-        pilares.append(pilar)
-    sem_taxa = sum(1 for p in pilares if p["taxa"] is None)
-    if sem_taxa:
-        logger.warning("Pilares sem taxa calculada (convenção de prazo desconhecida ou prazo inválido).",
-                       convencao_prazo=convencao_prazo, pilares_sem_taxa=sem_taxa)
-    logger.info("Pilares filtrados.", total_pontos=len(pontos), total_pilares=len(pilares),
-                convencao_prazo=convencao_prazo, capitalizacao=os.getenv("CAPITALIZACAO", "exponencial"))
-    return pontos, pilares
-```
-
-## 2. `app/lambda_function.py` (alterar 1 linha)
-
-Procure:
-```python
-            pontos, pilares = filtrar_pilares(resposta)
-```
-Troque por:
-```python
-            pontos, pilares = filtrar_pilares(resposta, curva.convencao_prazo)
-```
-
-## 3. `app/tests/test_pilares_service.py` (adicionar no final do arquivo)
-
-```python
-def _resposta_transfer(pu, dias_corridos, dias_uteis):
-    return {"cod_curv": 6475, "txt_objt_vlr_curv": [
-        {"dat_vcto": "11/12/2027 00:00:00", "vlr_pont": pu, "qtd_dia_crri": dias_corridos,
-         "qtd_dia_util": dias_uteis, "ind_vrte": 1}]}
-
-
-def test_taxa_exponencial_dc360():
-    _, pilares = filtrar_pilares(_resposta_transfer(90000.0, 360, 250), "DC - 360")
-    fator = 100000 / 90000.0
-    assert pilares[0]["taxa"] == pytest.approx((fator - 1) * 100)          # 1 ano: (fator^1 - 1)
-    _, pilares = filtrar_pilares(_resposta_transfer(95000.0, 180, 125), "DC - 360")
-    assert pilares[0]["taxa"] == pytest.approx(((100000 / 95000.0) ** 2 - 1) * 100)
-
-
-def test_taxa_du252_usa_dias_uteis():
-    _, pilares = filtrar_pilares(_resposta_transfer(90000.0, 365, 252), "DU - 252")
-    assert pilares[0]["taxa"] == pytest.approx((100000 / 90000.0 - 1) * 100)
-
-
-def test_taxa_linear(monkeypatch):
-    monkeypatch.setenv("CAPITALIZACAO", "linear")
-    _, pilares = filtrar_pilares(_resposta_transfer(95000.0, 180, 125), "DC - 360")
-    assert pilares[0]["taxa"] == pytest.approx((100000 / 95000.0 - 1) * 360 / 180 * 100)
-
-
-def test_sem_convencao_nao_inventa_taxa():
-    _, pilares = filtrar_pilares(_resposta_transfer(95000.0, 180, 125), None)
-    assert pilares[0]["taxa"] is None
-    assert pilares[0]["fator"] == pytest.approx(100000 / 95000.0)
-```
-
-## 4. Como conferir no teste da AWS
-
-No resultado do teste síncrono, em `resultados[].mensagem_sqs.pilares[]`, cada pilar passa a ter:
 ```json
-{"data_vencimento": "...", "dias_corridos": 360, "dias_uteis": 250, "pu": 92000.0, "fator": 1.0869565, "taxa": 8.6956}
+[
+  {
+    "payload": {
+      "key": null,
+      "value": {
+        "codigo_curva": "6475",
+        "nome_curva": "ITLUP_KLm0_RM01",
+        "data_liberacao": "20261210",
+        "data_inclusao": "2026-12-14T13:30:00Z"
+      }
+    }
+  }
+]
 ```
+
+4. **Salvar** → **Testar** → abra **Detalhes**.
+
+### O que tem que aparecer
+
+| Campo | Valor esperado |
+|---|---|
+| `resultados[0].status` | `"CAPTURADA"` |
+| `resultados[0].enviada_fila` | `true` |
+| `resultados[0].pk` | `"CURVE#6475#20261210"` |
+| `resultados[0].sk` | `"EVENT#2026-12-14T13:30:00Z"` |
+
+> Se aparecer `"DUPLICADA"`, esse `data_inclusao` já foi usado. Troque o horário (por exemplo, `13:31:00Z`) e teste de novo.
+
+---
+
+## PASSO 5: Conferir na tabela, com a taxa
+
+Espere **1 minuto** depois do Passo 4.
+
+1. Console → **DynamoDB** → **Tabelas** → **`murex-curves-capture-dev`** → botão **Explorar itens da tabela**.
+2. Ache o item:
+   - **PK**: `CURVE#6475#20261210`
+   - **SK**: `EVENT#2026-12-14T13:30:00Z`
+3. **status** tem que ser **`DELIVERED`**.
+4. Clique no item → campo **`pillars`** → abra um pilar. Tem que ter:
+
+| Campo do pilar | O que é |
+|---|---|
+| `data_vencimento` | data do vértice |
+| `dias_corridos` / `dias_uteis` | prazo |
+| `pu` | valor do ponto vindo do IM8 |
+| `fator` | 100000 / PU |
+| **`taxa`** | **taxa em %** (ex.: `6.25`) ← **novidade deste deploy** |
+
+5. **Tire um print desse pilar com a `taxa`, para mostrar ao Nath.**
+
+---
+
+## PASSO 6: Persistir o `TABLE_NAME` no repo da gravação
+
+Sem isso, o **próximo deploy da gravação** apaga o `TABLE_NAME` que está no console.
+
+### 6.1. Branch
+1. GitHub Desktop → **Current repository** → selecione o repo da **gravação** (`itau-mx3-app-lambdagravardadosmurexuruguai`).
+2. **Current branch** → **`develop`** → **Fetch origin** → **Pull origin** (se aparecer).
+3. **Current branch** → **New branch** → nome `feature/dynamo-dev` → em "based on", escolha **`develop`** → **Create branch**.
+
+### 6.2. tfvars
+No VS Code:
+
+**tfvars de DEV**, dentro do bloco das variáveis de ambiente, troque a linha do `TABLE_NAME`:
+```hcl
+"TABLE_NAME" = "murex-curves-capture-dev",
+```
+E confira, **fora** do bloco:
+```hcl
+availability_zones = ["sa-east-1b"]
+```
+
+**tfvars de HOM**: deixe como está:
+```hcl
+"TABLE_NAME" = "",
+```
+
+### 6.3. Testes
+No terminal, dentro da pasta `app`:
+```
+python -m pytest tests -q
+```
+Tudo tem que dar `passed`.
+
+### 6.4. Subir
+1. GitHub Desktop → **confira que o Current branch é `feature/dynamo-dev`** (não pode ser a `develop`).
+2. Commit: `DynamoDB no tfvars de DEV` → **Commit to feature/dynamo-dev**.
+3. **Publish branch** → **Create Pull Request** → no GitHub, **base: `develop`** ← **compare: `feature/dynamo-dev`** → **Create pull request**.
+4. Espere o **1-[FEAT] Build & PR** ficar verde → **merge** → acompanhe o **2-[DEV] Build & Deploy**.
+
+### 6.5. Depois do deploy da gravação
+**`gravardadosmurexuruguai`** → **Configuração** → **Variáveis de ambiente** → `TABLE_NAME` continua `murex-curves-capture-dev`.
+
+---
+
+## Se der erro
+
+| Passo | O que aparece | O que fazer |
+|---|---|---|
+| 4 | Erro de SSL / `ca_bundle.crt` | A layer do CA não foi readicionada (Passo 1) |
+| 4 | `AccessDeniedException ... dynamodb` | A policy da captura não tem permissão na tabela: print |
+| 4 | `"DUPLICADA"` | Troque o horário do `data_inclusao` |
+| 4 | `"ERRO"` com "sem pontos" / HTTP 204 | Troque `20261210` por `20261209` |
+| 5 | Pilares **sem** o campo `taxa` | O código da taxa não entrou no deploy: confira no `lambda_function.py` se está `filtrar_pilares(resposta, curva.convencao_prazo)` |
+| 5 | `taxa: null` | A convenção da curva não veio do cadastro do IM8: print do item |
+| 5 | Status parado em `QUEUED` | O `TABLE_NAME` da gravação está vazio (Passo 3) ou a mensagem foi para a DLQ |
+| 5 | Status `ERROR` | Abra o item → campo `lastError` → print |
+| 6.4 | `Protected branch update failed` | O commit foi feito na `develop`: crie a branch `feature/dynamo-dev` a partir dela e publique |
+| 6.4 | `502 Bad Gateway` do Artifactory | Instabilidade: **Re-run failed jobs** |
+| 6.4 | `out of IP addresses` | Confira o `availability_zones = ["sa-east-1b"]` |
+
+---
+
+## Checklist
+
+- [ ] Passo 1: layer do CA na captura
+- [ ] Passo 2: `TABLE_NAME`, `TTL_DIAS` e `CAPITALIZACAO` na captura
+- [ ] Passo 3: `TABLE_NAME` na gravação
+- [ ] Passo 4: `CAPTURADA` + `enviada_fila: true`
+- [ ] Passo 5: item `DELIVERED` com `taxa` nos pilares (**print para o Nath**)
+- [ ] Passo 6: PR do tfvars da gravação mergeado e deploy feito

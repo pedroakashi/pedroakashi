@@ -1,18 +1,15 @@
-[
-  {
-    "payload": {
-      "key": null,
-      "value": {
-        "codigo_curva": "6453",
-        "nome_curva": "CUI_KLm0_RM01",
-        "data_liberacao": "20261210",
-        "data_inclusao": "2026-12-14T14:05:00Z"
-      }
-    }
-  }
-]
-
-
+"6453": {
+    "nome_curva": "CUI_KLm0_RM01",
+    "currency": "UYU",
+    "type": "Dep.Gen.",
+    "generator": "TESTE UYU CUI CURVE"
+  },
+  "2305": {
+    "nome_curva": "USD_KLm0_RM01",
+    "currency": "USD",
+    "type": "TESTE",
+    "generator": "TESTE USD_KLm0"
+  },
 
 
 

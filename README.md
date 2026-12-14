@@ -1,20 +1,7 @@
-"6453": {
-    "nome_curva": "CUI_KLm0_RM01",
-    "currency": "UYU",
-    "type": "Dep.Gen.",
-    "generator": "TESTE UYU CUI CURVE"
-  },
-  "2305": {
-    "nome_curva": "USD_KLm0_RM01",
-    "currency": "USD",
-    "type": "TESTE",
-    "generator": "TESTE USD_KLm0"
-  },
-
-
-
-
-
+| fields @timestamp, @message
+| filter @message like /entregue/
+| sort @timestamp desc
+| limit 20
 # Depois do deploy da `obterdadoscurva` (taxa + DynamoDB)
 
 Situação: a **`obterdadoscurva`** já foi para DEV com a taxa e o tfvars do DynamoDB. A **`gravardadosmurexuruguai`** ainda não foi alterada pelo repo, mas continua com o `TABLE_NAME` que foi colocado pelo console. Por isso já dá para testar o fluxo completo agora.

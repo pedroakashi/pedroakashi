@@ -1,6 +1,11 @@
-Se perguntarem como a taxa é calculada:
-"O fator é 100 mil dividido pelo PU. A taxa é o fator elevado à base sobre os dias, menos 1, vezes 100. A base é 360 com dias corridos, ou 252 com dias úteis, conforme o cadastro da curva. Exemplo: no vértice de 1 ano da ITLUP, o PU é 94.117,65, o fator dá 1,0625 e a taxa dá 6,25%, que é igual ao XML de referência do Alex."
+{
+  "Records": [
+    {
+      "messageId": "teste-console-0001",
+      "receiptHandle": "teste",
+      "body": "{\"tipo\": \"CURVA\", \"correlation_id\": \"teste-0001\", \"curva\": {\"codigo_curva\": \"6475\", ...
 
+      
 Situação: a **`obterdadoscurva`** já foi para DEV com a taxa e o tfvars do DynamoDB. A **`gravardadosmurexuruguai`** ainda não foi alterada pelo repo, mas continua com o `TABLE_NAME` que foi colocado pelo console. Por isso já dá para testar o fluxo completo agora.
 
 Ordem: **layer do CA → conferir as variáveis → testar → conferir a tabela com a taxa → persistir o `TABLE_NAME` no repo da gravação.**

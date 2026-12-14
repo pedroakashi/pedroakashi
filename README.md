@@ -1,3 +1,25 @@
+[
+  {
+    "payload": {
+      "key": null,
+      "value": {
+        "codigo_curva": "6475",
+        "nome_curva": "ITLUP_KLm0_RM01",
+        "data_liberacao": "20261209",
+        "data_inclusao": "2026-12-14T14:00:00Z"
+      }
+    }
+  }
+]
+
+
+
+
+
+
+
+
+
 # Depois do deploy da `obterdadoscurva` (taxa + DynamoDB)
 
 Situação: a **`obterdadoscurva`** já foi para DEV com a taxa e o tfvars do DynamoDB. A **`gravardadosmurexuruguai`** ainda não foi alterada pelo repo, mas continua com o `TABLE_NAME` que foi colocado pelo console. Por isso já dá para testar o fluxo completo agora.

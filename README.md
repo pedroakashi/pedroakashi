@@ -3,16 +3,14 @@
     "payload": {
       "key": null,
       "value": {
-        "codigo_curva": "6475",
-        "nome_curva": "ITLUP_KLm0_RM01",
-        "data_liberacao": "20261209",
-        "data_inclusao": "2026-12-14T14:00:00Z"
+        "codigo_curva": "6453",
+        "nome_curva": "CUI_KLm0_RM01",
+        "data_liberacao": "20261210",
+        "data_inclusao": "2026-12-14T14:05:00Z"
       }
     }
   }
 ]
-
-
 
 
 

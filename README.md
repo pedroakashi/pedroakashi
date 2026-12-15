@@ -1,5 +1,4 @@
-
-python -c "import json; json.load(open('policy-lambda-iamsr.json', encoding='utf-8')); print('JSON ok')"
+python -c "import json; json.load(open('infra/iamsr/policy/policy-lambda-iamsr.json', encoding='utf-8')); print('JSON ok')"
 
 
 

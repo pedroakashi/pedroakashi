@@ -1,3 +1,15 @@
+
+python -c "import json; json.load(open('policy-lambda-iamsr.json', encoding='utf-8')); print('JSON ok')"
+
+
+
+
+
+
+
+
+
+
 {
     "Version": "2012-10-17",
     "Statement": [

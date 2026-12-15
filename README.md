@@ -1,184 +1,90 @@
-# Passo 5.3: Fluxo real até o EFS
+"""Gera no seu computador o MESMO XML que a gravardadosmurexuruguai gerou na AWS.
 
-**Fluxo:** `obterdadoscurva` (IM8 + taxa) → DynamoDB → fila SQS → `gravardadosmurexuruguai` → XML no EFS (`/mnt/murex`)
+Uso (na raiz do repo da gravação):
+    python AAAA/gerar_xml_local.py item_usd.json
 
-**Já feito:** EFS montado na gravação, `DESTINO = efs`, 5.1 e 5.2 ok.
+item_usd.json = o item da tabela murex-curves-capture-dev copiado do console do DynamoDB
+(aceita o JSON normal ou o "JSON do DynamoDB", com {"S": ...}, {"N": ...}).
+Usa o mesmo código, o mesmo template e a mesma configuração Murex da Lambda.
+Só para conferência local: não precisa (nem deve) ir no commit.
+"""
+import hashlib
+import json
+import os
+import sys
+from decimal import Decimal
 
-| Etapa | Onde | O que esperar |
-|---|---|---|
-| 1 | Lambda `obterdadoscurva` | `CAPTURADA` |
-| 2 | DynamoDB | `DELIVERED` com arquivo em `/mnt/murex/` |
-| 3 | SQS | DLQ = 0 |
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(RAIZ, "app"))
+os.environ.setdefault("CURVAS_MUREX_CONFIG", "curvas_murex_dev_teste.json")
+os.environ.pop("TEMPLATES_BUCKET", None)              # usa o template local (app/src/curva_template.xml)
 
----
+from src.mensagem_model import ler_mensagem          # noqa: E402
+from src.template_service import obter_template      # noqa: E402
+from src.xml_curva_service import gerar_xml          # noqa: E402
 
-## 1. Rodar a captura
+TIPOS = {"S", "N", "BOOL", "NULL", "M", "L", "SS", "NS"}
 
-1. Na **barra de pesquisa** do topo do console, digite **`Lambda`** → clique em **Lambda**.
-2. Menu da esquerda → **Funções** → clique em **`obterdadoscurva`**.
-3. Clique na aba **Testar**.
-4. Marque **Criar novo evento**.
-5. **Nome do evento**: `efs-usd-0912`
-6. **Compartilhamento do evento**: Privado
-7. Apague tudo da caixa **JSON do evento** e cole o **evento A**:
 
-**Evento A: USD 09/12**
+def _eh_tipado(v):
+    return isinstance(v, dict) and len(v) == 1 and next(iter(v)) in TIPOS
 
-```json
-[
-  {
-    "payload": {
-      "key": null,
-      "value": {
-        "codigo_curva": "2305",
-        "nome_curva": "USD_KLm0_RM01",
-        "data_liberacao": "20261209",
-        "data_inclusao": "2026-12-15T17:00:00Z"
-      }
-    }
-  }
-]
-```
 
-8. Clique em **Salvar** → depois em **Testar**.
-9. No quadro verde **"Executando a função: bem-sucedida"**, clique em **Detalhes**.
-10. Em `resultados[0]`, confira:
+def _desembrulhar(v):
+    """Converte o "JSON do DynamoDB" ({"S": "x"}, {"N": "1"}, {"M": {...}}, {"L": [...]}) para valores normais."""
+    if _eh_tipado(v):
+        tipo, valor = next(iter(v.items()))
+        if tipo == "S":
+            return valor
+        if tipo == "N":
+            return Decimal(valor)
+        if tipo == "BOOL":
+            return valor
+        if tipo == "NULL":
+            return None
+        if tipo == "M":
+            return {k: _desembrulhar(x) for k, x in valor.items()}
+        if tipo == "L":
+            return [_desembrulhar(x) for x in valor]
+        return valor
+    if isinstance(v, dict):
+        return {k: _desembrulhar(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_desembrulhar(x) for x in v]
+    return v
 
-| Campo | Esperado |
-|---|---|
-| `status` | **`CAPTURADA`** |
-| `pk` | `CURVE#2305#20261209` |
-| `sk` | `EVENT#2026-12-15T17:00:00Z` |
-| `enviada_fila` | `true` |
 
-- Deu **`CAPTURADA`**: anote o `pk` e o `sk` e vá para a **Etapa 2**.
-- Deu **`DUPLICADA`** ou **`ERRO`**: faça o **evento B**, abaixo.
+def main(caminho):
+    with open(caminho, encoding="utf-8-sig") as f:
+        item = _desembrulhar(json.load(f))
+    if "Item" in item and isinstance(item["Item"], dict):
+        item = item["Item"]
+    evento = item.get("sourceEvent") or {}
+    if isinstance(evento, str):
+        evento = json.loads(evento)
+    curva = {"codigo_curva": str(item.get("curveCode") or evento.get("codigo_curva") or ""),
+             "nome_curva": item.get("curveName") or evento.get("nome_curva"),
+             "tipo_curva": item.get("curveType") or evento.get("tipo_curva"),
+             "data_liberacao": str(item.get("releaseDate") or evento.get("data_liberacao") or item.get("executionDate") or ""),
+             "data_execucao": str(item.get("executionDate") or evento.get("data_execucao") or ""),
+             "data_inclusao": evento.get("data_inclusao") or item.get("SK", "").replace("EVENT#", ""),
+             "convencao_prazo": item.get("conventionPrazo") or evento.get("convencao_prazo")}
+    _, curva, pilares = ler_mensagem({"correlation_id": item.get("correlationId"), "curva": curva,
+                                      "pilares": item.get("pillars")})
+    template, origem = obter_template()
+    conteudo = gerar_xml(template, curva, pilares)
+    nome = f"{curva['nome_curva']}_{curva['data_execucao']}.xml"
+    saida = os.path.join(os.path.dirname(os.path.abspath(caminho)), nome)
+    with open(saida, "w", encoding="utf-8", newline="\n") as f:
+        f.write(conteudo)
+    dados = conteudo.encode("utf-8")
+    print(f"XML gerado: {saida}")
+    print(f"  pilares: {len(pilares)}")
+    print(f"  bytes:   {len(dados)}   (compare com deliveredBytes do item)")
+    print(f"  sha256:  {hashlib.sha256(dados).hexdigest()}   (compare com deliveredFileHash do item)")
 
----
 
-### Evento B (só se o A não deu `CAPTURADA`)
-
-Mesmo caminho: **Testar** → **Criar novo evento** → **Nome do evento**: `efs-usd-1012` → cole:
-
-```json
-[
-  {
-    "payload": {
-      "key": null,
-      "value": {
-        "codigo_curva": "2305",
-        "nome_curva": "USD_KLm0_RM01",
-        "data_liberacao": "20261210",
-        "data_inclusao": "2026-12-15T17:00:00Z"
-      }
-    }
-  }
-]
-```
-
-**Salvar** → **Testar** → esperado **`CAPTURADA`**, com `pk` = `CURVE#2305#20261210`.
-
-- Deu **`DUPLICADA`** ou **`ERRO`**: faça o **evento C**.
-
----
-
-### Evento C (só se o B não deu `CAPTURADA`)
-
-**Testar** → **Criar novo evento** → **Nome do evento**: `efs-itlup-0912` → cole:
-
-```json
-[
-  {
-    "payload": {
-      "key": null,
-      "value": {
-        "codigo_curva": "6475",
-        "nome_curva": "ITLUP_KLm0_RM01",
-        "data_liberacao": "20261209",
-        "data_inclusao": "2026-12-15T17:00:00Z"
-      }
-    }
-  }
-]
-```
-
-**Salvar** → **Testar** → esperado **`CAPTURADA`**, com `pk` = `CURVE#6475#20261209`.
-
-> Se os três derem `DUPLICADA` ou `ERRO`: pare e me mande o print. A gente escolhe outra data.
-
----
-
-## 2. Conferir no DynamoDB
-
-1. **Espere 1 minuto.** A gravação roda sozinha pela fila.
-2. Na **barra de pesquisa** do topo, digite **`DynamoDB`** → clique em **DynamoDB**.
-3. Menu da esquerda → **Tabelas** → clique em **`murex-curves-capture-dev`**.
-4. Clique no botão **Explorar itens da tabela** (canto superior direito).
-5. Marque **Consulta**.
-6. No campo **pk**, cole o `pk` da Etapa 1:
-
-| Evento que deu certo | pk |
-|---|---|
-| A | `CURVE#2305#20261209` |
-| B | `CURVE#2305#20261210` |
-| C | `CURVE#6475#20261209` |
-
-7. Clique em **Executar**.
-8. Clique no item com **sk** = **`EVENT#2026-12-15T17:00:00Z`**.
-9. **Só olhe.** Se abrir a tela de edição, clique em **Cancelar**.
-10. Confira:
-
-| Atributo | Esperado |
-|---|---|
-| `status` | **`DELIVERED`** |
-| `deliveredFile` | começa com **`/mnt/murex/`** ✅ |
-| `deliveredBytes` | um número (alguns milhares) |
-| `templateSource` | começa com `s3://mx3-murex-curvas-dev/templates/` |
-
-**Nome do arquivo esperado em `deliveredFile`:**
-
-| Evento | deliveredFile |
-|---|---|
-| A | `/mnt/murex/USD_KLm0_RM01_20261209_v1_20261215T170000Z.xml` |
-| B | `/mnt/murex/USD_KLm0_RM01_20261210_v1_20261215T170000Z.xml` |
-| C | `/mnt/murex/ITLUP_KLm0_RM01_20261209_v1_20261215T170000Z.xml` |
-
-11. **📸 Print** do item.
-
-**Se o `status` não for `DELIVERED`:**
-
-| Status | O que fazer |
-|---|---|
-| `QUEUED` ou `TRANSFORMING` | Espere mais 1 minuto e clique em **Executar** de novo |
-| `ERROR` | Leia o atributo **`lastError`** e me mande o print |
-
----
-
-## 3. Conferir a DLQ
-
-1. Na **barra de pesquisa** do topo, digite **`SQS`** → clique em **Simple Queue Service**.
-2. Na lista de filas, olhe a linha **`murex-curves-queue-dev-dlq`**.
-3. A coluna **Mensagens disponíveis** tem que estar **0**. ✅
-
-> **Não** clique em **"Enviar e receber mensagens"** → **"Pesquisar mensagens"** na fila principal (`murex-curves-queue-dev`). Isso tira a mensagem do caminho da gravação.
-
----
-
-## Se der erro
-
-| Onde | O que aparece | O que fazer |
-|---|---|---|
-| Etapa 1 | `DUPLICADA` | Curva/data já entregue: próximo evento (B ou C) |
-| Etapa 1 | `ERRO` com Internal Server Error | IM8 sem pontos para essa data: próximo evento |
-| Etapa 2 | `ERROR` com `lastError` de EFS / timeout | Confira na gravação: **Configuração** → **Sistemas de arquivos** (EFS em `/mnt/murex`) e `DESTINO = efs` |
-| Etapa 2 | `deliveredFile` começa com `s3://` | `DESTINO` voltou para `s3`: troque para `efs` |
-| Etapa 3 | Mensagem na DLQ | Me mande o print do `lastError` do item no DynamoDB |
-
----
-
-## Checklist
-
-- [ ] Etapa 1: `CAPTURADA` (📸)
-- [ ] Etapa 2: `DELIVERED` com `deliveredFile` em `/mnt/murex/...` (📸)
-- [ ] Etapa 3: DLQ = 0
-- [ ] Depois: avisar o Well (Passo 6 do `CONTINUAR_EFS_POS_DEPLOY.md`)
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("Uso: python AAAA/gerar_xml_local.py item_usd.json")
+    main(sys.argv[1])

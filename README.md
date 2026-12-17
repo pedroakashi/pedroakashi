@@ -34,9 +34,9 @@ Sem estes itens, o deploy até passa, mas a Lambda falha na primeira execução.
 | 0.1 | Fila `murex-curves-queue-hom` + DLQ | Você (console) | **SQS** na conta HOM |
 | 0.2 | Tabela `murex-curves-capture-hom` | Você (console) | **DynamoDB** na conta HOM |
 | 0.3 | Chaves `CLIENT_ID_LAMBDA_OBTER_DADOS_CURVA` e `SECRET_ID_LAMBDA_OBTER_DADOS_CURVA` no `InfraSecretsMX3` de HOM | Well | Só confirmar que **existem** (não copie valores) |
-| 0.4 | URL do STS de HOM | Você | Copiar do `infra/inventories/hom/terraform.tfvars` da **`obterdadospreco`** (`URLSts`) |
+| 0.4 | URL do STS de HOM | ✅ | `https://hom-sts-int.mbi.cloud.ihf` (igual à `obterdadospreco` de HOM) |
 | 0.5 | URL do IM8 de curvas em HOM | Iago / Well | Confirmar `https://curvas-v1-distribuiprecoscorporativos.api-sp.hom.aws.cloud.ihf` |
-| 0.6 | Connector Kafka de HOM com permissão de invocar a Lambda (`kafka-hom-connectlambda-x-account-role`) | Iago / Well | Ver se o tfvars de HOM da `obterdadospreco` tem bloco de permissão do connector; se tiver, copiar igual no Passo 1 |
+| 0.6 | Connector Kafka de HOM com permissão de invocar a Lambda (`kafka-hom-connectlambda-x-account-role`) | Iago / Well | A `obterdadospreco` é disparada por **SQS** (`PAYLOAD-ATIVOS-SQS`), não por Kafka: não tem bloco para copiar. Confirmar com o Iago como o connector de HOM ganha permissão na `obterdadoscurva` |
 
 > **Avise o Well** dos recursos criados pelo console (fila e tabela), igual foi feito em DEV.
 > O `InfraSecretsMX3` é compartilhado: só **adicionar** chaves, nunca alterar ou apagar as que existem.
@@ -86,13 +86,13 @@ Entre no console na **conta HOM** (`494148151653`), região **São Paulo**.
 
 ### 1.1. Bloco de cima (substituir do início do arquivo até o `memory_size`)
 
-Antes de colar, troque **só** o `<URL DO STS DE HOM>` pelo valor do Passo 0.4.
+Pronto para colar (a `URLSts` de HOM já está preenchida).
 
 ```hcl
 #################################################################################
 # Configurações básicas do recurso no ambiente de Homologação
 #################################################################################
-availability_zones = ["sa-east-1b", "sa-east-1c"]
+availability_zones = ["sa-east-1a", "sa-east-1b", "sa-east-1c"]
 function_name      = "obterdadoscurva"
 runtime            = "python3.12"
 handler            = "lambda_function.lambda_handler"
@@ -105,7 +105,7 @@ environment_variables = {
   "SECRET_MANAGER_NAME"  = "InfraSecretsMX3",
   "AWS_LAMBDA_CLIENT_ID" = "CLIENT_ID_LAMBDA_OBTER_DADOS_CURVA",
   "AWS_LAMBDA_SECRET_ID" = "SECRET_ID_LAMBDA_OBTER_DADOS_CURVA",
-  "URLSts"               = "<URL DO STS DE HOM>",
+  "URLSts"               = "https://hom-sts-int.mbi.cloud.ihf",
   "URL_IM8_CURVAS"       = "https://curvas-v1-distribuiprecoscorporativos.api-sp.hom.aws.cloud.ihf",
   "CA_CERT_PATH"         = "/opt/certs/ca_bundle.crt",
   "FILA_CURVAS_URL"      = "https://sqs.sa-east-1.amazonaws.com/494148151653/murex-curves-queue-hom",
@@ -133,7 +133,9 @@ memory_size = 512
 | `CAPITALIZACAO` | `exponencial` | Igual DEV. Se o Alex pedir linear, só trocar aqui |
 | `CURVAS_PERMITIDAS` | `6475;6453;2305` | Só as 3 curvas que têm configuração Murex na gravação (ITLUP, CUI, USD). Com `""` a captura aceitaria as 39 curvas do guia, e as outras 36 iriam para a DLQ na gravação com "sem configuração Murex" |
 
-> **`availability_zones`:** em DEV a `1a` e a `1c` estavam sem IP e ficou só `["sa-east-1b"]`. Em HOM pode ser diferente. Se o deploy der `out of IP addresses`, tire a zona citada no erro.
+> **`availability_zones`:** as 3 zonas, igual à `obterdadospreco` de HOM (em DEV ficou só `1b` por falta de IP). Se o deploy der `out of IP addresses`, tire a zona citada no erro.
+>
+> **`X_APIGW_API_ID`:** a `obterdadospreco` de HOM usa `29e1s5auq9`, que é o ID da API de **preços**. A captura de curvas não usou essa variável em DEV e funcionou. Se em HOM o IM8 de curvas responder **403**, peça ao Iago o API ID da API de **curvas** e acrescente a linha `"X_APIGW_API_ID" = "<id>",` no bloco.
 
 ### 1.2. Bloco do Datadog (substituir o `datadog_configuration` inteiro)
 
@@ -163,11 +165,10 @@ datadog_configuration = {
 
 ### 1.3. Resto do arquivo
 
-Não mexa no resto (egress, CodeDeploy etc.). Só confira no bloco do CodeDeploy:
+Não mexa no resto (egress, CodeDeploy etc.):
 
-```hcl
-deployment_alias = "hom"
-```
+- **`deployment_alias`:** deixe o valor que **já veio** no tfvars de HOM do repo da `obterdadoscurva` (a `obterdadospreco` usa `"hom1"`; é um nome por Lambda, não precisa ser igual).
+- **`sgr_id_egress`** (se existir no arquivo): na `obterdadospreco` ele é o ID da regra de egress de uma SG **que já existia** em HOM (import temporário). A `obterdadoscurva` é nova em HOM, então **não copie** o `sgr-0b83b582c6778c2a8` da `obterdadospreco`. Deixe como está no repo da `obterdadoscurva`; se o plan reclamar dele, me mande o print antes de mexer.
 
 ### 1.4. Permissão do connector Kafka (só se a `obterdadospreco` tiver)
 
@@ -318,7 +319,8 @@ Prova que credencial, STS, IM8, tabela e fila de HOM estão ok. Depois disso, o 
 | Teste | `AccessDenied` / `NonExistentQueue` (SQS) | Fila `murex-curves-queue-hom` não existe ou URL errada (0.1) |
 | Teste | Timeout no IM8 | Rede/SG de HOM: me mande o print |
 | Teste | `ERRO` com Internal Server Error | Sem pontos no IM8 de HOM para essa data: outra data/curva com o Iago |
-| Teste | `"status": "FORA_DO_ESCOPO"` ou ignorada | Curva fora do `CURVAS_PERMITIDAS` |
+| Teste | `"status": "IGNORADA"` | Curva fora do `CURVAS_PERMITIDAS` |
+| Teste | `403` do IM8 de curvas | Falta o `X_APIGW_API_ID` da API de curvas (nota do 1.1) |
 
 ---
 
@@ -327,9 +329,9 @@ Prova que credencial, STS, IM8, tabela e fila de HOM estão ok. Depois disso, o 
 - [ ] 0.1: fila `murex-curves-queue-hom` + DLQ criadas
 - [ ] 0.2: tabela `murex-curves-capture-hom` (PK/SK, sob demanda, TTL `ttl`, PITR)
 - [ ] 0.3: chaves de HOM no `InfraSecretsMX3` confirmadas com o Well
-- [ ] 0.4: `URLSts` de HOM copiada da `obterdadospreco`
+- [x] 0.4: `URLSts` de HOM (`https://hom-sts-int.mbi.cloud.ihf`)
 - [ ] 0.5 e 0.6: URL do IM8 de HOM e connector Kafka confirmados com o Iago
-- [ ] 1: tfvars de HOM (bloco de cima + Datadog + `deployment_alias = "hom"`)
+- [ ] 1: tfvars de HOM (bloco de cima + Datadog; `deployment_alias` e `sgr_id_egress` como vieram)
 - [ ] 2: policy conferida
 - [ ] 3: testes locais `passed`
 - [ ] 4: DEV verde → PR para release → HOM verde

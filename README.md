@@ -1,71 +1,78 @@
-# Corrigir `No module named 'boto3'` na esteira (`obterdadoscurva`)
+# Corrigir `InvalidBucketName ACCOUNT_ID_DEV-statefile-terraform` (`obterdadoscurva`)
 
-**Erro no job `app / ci-python / Test`:**
+**Erro no job `app / ci-infra-terraform / terraform` → Setup Terraform Backend:**
 ```
-ModuleNotFoundError: No module named 'boto3'
-ERROR tests/test_controle_service.py
-ERROR tests/test_lambda_function.py
-ERROR tests/test_pilares_service.py
-ERROR tests/test_servicos_http.py
-ERROR tests/test_sqs_service.py
-5 errors during collection
+An error occurred (InvalidBucketName) when calling the CreateBucket operation: The specified bucket is not valid.
+Bucket Backend: ACCOUNT_ID_DEV-statefile-terraform
+NoSuchBucket ... PutBucketVersioning / PutBucketPolicy
 ```
 
-**Causa:** a esteira instala **só o `app/requirements.txt`** antes de rodar os testes. No repo novo, o `boto3` está faltando (ou comentado) nesse arquivo. Na sua máquina passou porque o `boto3` já estava instalado.
+**Causa:** o `.iupipes.yml` do repo novo ainda está com o texto do template **`ACCOUNT_ID_DEV`** no lugar do número da conta. A esteira monta o nome do bucket do Terraform com esse valor (`<conta>-statefile-terraform`) e o nome fica inválido.
 
-> O `boto3` já vem no runtime da Lambda, mas precisa estar no `requirements.txt` para a esteira conseguir rodar os testes. É o mesmo padrão do repo da gravação.
+**Correção:** colocar as contas reais no bloco `deploy:` do `.iupipes.yml` (arquivo na **raiz** do repo).
 
 ---
 
-## Passo 1: `app/requirements.txt` (substituir tudo)
+## Passo 1: Bloco `deploy:` do `.iupipes.yml`
 
-VS Code → `app/requirements.txt` → **Ctrl+A** → **Delete** → cole (pelo botão **Copiar** do bloco) → **Ctrl+S**.
+1. VS Code → abra o **`.iupipes.yml`** da **raiz** do repo (fora da pasta `app`).
+2. Ache o bloco que começa com `deploy:` (vai ter `ACCOUNT_ID_DEV`, `ACCOUNT_ID_HOM`, `ACCOUNT_ID_PROD` ou parecido).
+3. Selecione **do `deploy:` até a última linha de `region` do `prod`** → **Delete**.
+4. No lugar, cole (pelo botão **Copiar** do bloco):
 
-### `app/requirements.txt`
+```yaml
+deploy:
+  aws:
+    dev:
+      account: "338890946726"   # Tesourariamurex-dev
+      region:  "sa-east-1"      # Região utilizada para deploy
+    hom:
+      account: "494148151653"   # Tesourariamurex-hom
+      region:  "sa-east-1"      # Região utilizada para deploy
+    prod:
+      account: "140871378767"   # Tesourariamurex-prod
+      region:  "sa-east-1"      # Região utilizada para deploy
 ```
-# Lambda de captura de curvas (obterdadoscurva) — mesmo padrão da obterdadospreco
-requests>=2.31
-loguru>=0.7
-# boto3 já vem no runtime da Lambda, mas a esteira instala só este arquivo antes dos testes: deixar descomentado.
-boto3>=1.28
-```
 
-**Conferir:** a linha `boto3>=1.28` **não** começa com `#`.
+5. **Ctrl+S**.
+
+**Conferir:**
+- `deploy:` fica **colado na margem esquerda** (sem espaço antes), igual aos outros blocos (`build:`, `infra:`...).
+- Indentação com **espaços** (2 por nível), nunca Tab.
+- As contas são as **mesmas** do `.iupipes.yml` da `obterdadospreco` / da gravação (abra o de um deles e compare).
 
 ---
 
-## Passo 2: `app/requirements-tests.txt` (conferir; se diferente, substituir)
+## Passo 2: Procurar outros textos do template no mesmo arquivo
 
-### `app/requirements-tests.txt`
-```
-pytest>=7
-pytest-cov>=4
-requests>=2.31
-loguru>=0.7
-boto3>=1.28
-```
+Ainda no `.iupipes.yml`: **Ctrl+F** e procure, um por vez:
+
+| Procurar | Se achar |
+|---|---|
+| `ACCOUNT_ID` | Não pode sobrar nenhum: troque pela conta do Passo 1 |
+| `TROCAR` | Copie o valor do mesmo campo do `.iupipes.yml` da `obterdadospreco` (ex.: `nome-aws`) |
+| `<` | Algum campo ainda com `<...>`: me mande o print |
+
+Confira também estes campos (compare com o `.iupipes.yml` da gravação, que já passou na esteira):
+
+| Bloco | Campo | Valor esperado |
+|---|---|---|
+| `build` | `working-directory` | `'app'` |
+| `build` | `requirement-path` | `'requirements.txt'` |
+| `test` | `working-directory` | `'app'` |
+| `test` | `requirement-path` | `'requirements-tests.txt'` |
+| `infra.terraform` | `working-directory` | `'infra/'` |
+| `security.fortify` | `sigla-app` | a Sigla-App **deste** repo (não mexa se já estiver preenchida) |
 
 ---
 
-## Passo 3: Testar local
+## Passo 3: Subir na mesma branch do PR
 
-Terminal do VS Code, **na raiz** do repo:
-```
-python -m pytest app\tests -q
-```
-Esperado: só `passed`.
-
----
-
-## Passo 4: Subir na mesma branch do PR
-
-O PR já está aberto. Basta um commit novo **na mesma branch**: o PR atualiza sozinho e a esteira roda de novo.
-
-1. **GitHub Desktop** → confira: **Current branch** = `feature/hom-obterdadoscurva` (**não** a `develop`).
-2. Em **Changes**, marque `app/requirements.txt` (e o `requirements-tests.txt`, se mudou).
-3. **Summary**: `boto3 no requirements para os testes da esteira` → **Commit to feature/hom-obterdadoscurva**.
+1. **GitHub Desktop** → **Current branch** = `feature/hom-obterdadoscurva` (**não** a `develop`).
+2. Em **Changes**, marque o `.iupipes.yml`.
+3. **Summary**: `contas AWS no .iupipes.yml` → **Commit to feature/hom-obterdadoscurva**.
 4. **Push origin**.
-5. No GitHub → o PR → aba **Checks** / **Actions**: espere o **1-[FEAT] Build & PR** ficar verde → **Merge**.
+5. No GitHub → o PR → acompanhe o **1-[FEAT] Build & PR**: o **Setup Terraform Backend** tem que mostrar `Bucket Backend: 338890946726-statefile-terraform`.
 
 ---
 
@@ -73,17 +80,17 @@ O PR já está aberto. Basta um commit novo **na mesma branch**: o PR atualiza s
 
 | O que aparece | O que fazer |
 |---|---|
-| `No module named 'requests'` / `'loguru'` | Confira se o `requirements.txt` ficou igual ao do Passo 1 |
-| `No module named 'pytest_cov'` / erro de `--cov` | Me mande o print: a esteira pode instalar o `requirements-tests.txt` em outro passo |
-| Artifactory 502 no `pip install` | Instabilidade: **Re-run failed jobs** |
-| `Protected branch update failed for refs/heads/develop` | Commit foi para a `develop`: refaça na `feature/hom-obterdadoscurva` |
+| Ainda `ACCOUNT_ID_...` no log | O arquivo editado não foi o da raiz, ou não foi commitado: confira em **Changes** |
+| Erro de YAML / `mapping values are not allowed` | Indentação errada no `deploy:`: refaça o Passo 1 pelo botão **Copiar** |
+| `AccessDenied` no `CreateBucket` / `Assume Role` | Permissão da esteira na conta: me mande o print |
+| `already exists` (Lambda, role, policy) no plan/apply | Recurso do repo antigo ainda existe em DEV: me mande o print (não apague nada sem o Well) |
+| `17513` Sigla-App associada a outro repositório | Sigla-App do `fortify` já usada por outro repo: confira com quem cadastrou |
 
 ---
 
 ## Checklist
 
-- [ ] `boto3>=1.28` no `app/requirements.txt` (sem `#`)
-- [ ] `app/requirements-tests.txt` conferido
-- [ ] testes locais `passed`
-- [ ] commit + push na `feature/hom-obterdadoscurva`
-- [ ] **1-[FEAT] Build & PR** verde
+- [ ] `deploy:` com `338890946726` / `494148151653` / `140871378767`
+- [ ] Nenhum `ACCOUNT_ID` nem `TROCAR` sobrando no `.iupipes.yml`
+- [ ] Commit + push na `feature/hom-obterdadoscurva`
+- [ ] **Setup Terraform Backend** verde com `338890946726-statefile-terraform`

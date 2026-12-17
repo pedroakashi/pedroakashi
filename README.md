@@ -1,72 +1,71 @@
-# Corrigir os testes da `obterdadoscurva` (repo novo)
+# Corrigir `No module named 'boto3'` na esteira (`obterdadoscurva`)
 
-**Erro:**
+**Erro no job `app / ci-python / Test`:**
 ```
-ImportError: cannot import name 'HttpRequestError' from 'src.http_request_error'
-ERROR app/tests/test_app.py
-ERROR app/tests/test_lambda_function.py
-ERROR app/tests/test_servicos_http.py
-3 errors during collection
+ModuleNotFoundError: No module named 'boto3'
+ERROR tests/test_controle_service.py
+ERROR tests/test_lambda_function.py
+ERROR tests/test_pilares_service.py
+ERROR tests/test_servicos_http.py
+ERROR tests/test_sqs_service.py
+5 errors during collection
 ```
 
-**Causa:** o `app/src/http_request_error.py` do repo novo não tem a classe `HttpRequestError` (veio do template ou com outro conteúdo). A `lambda_function.py` e o `im8_curvas_service.py` importam essa classe, então nenhum teste carrega.
+**Causa:** a esteira instala **só o `app/requirements.txt`** antes de rodar os testes. No repo novo, o `boto3` está faltando (ou comentado) nesse arquivo. Na sua máquina passou porque o `boto3` já estava instalado.
+
+> O `boto3` já vem no runtime da Lambda, mas precisa estar no `requirements.txt` para a esteira conseguir rodar os testes. É o mesmo padrão do repo da gravação.
 
 ---
 
-## Passo 1: Corrigir `app/src/http_request_error.py`
+## Passo 1: `app/requirements.txt` (substituir tudo)
 
-1. VS Code → abra `app/src/http_request_error.py`.
-2. **Ctrl+A** → **Delete** (arquivo vazio).
-3. Passe o mouse no bloco abaixo → clique no ícone **Copiar** (canto superior direito do bloco). Não selecione com o mouse.
-4. **Ctrl+V** → **Ctrl+S**.
+VS Code → `app/requirements.txt` → **Ctrl+A** → **Delete** → cole (pelo botão **Copiar** do bloco) → **Ctrl+S**.
 
-### `app/src/http_request_error.py`
-```python
-class HttpRequestError(Exception):
-    def __init__(self, message, status_code, url_called, detalhe=None):
-        super().__init__(message)
-        self.message = message
-        self.status_code = status_code
-        self.url_called = url_called
-        self.detalhe = detalhe or {}      # diagnóstico: corpo da resposta, x-amzn-ErrorType, x-amzn-RequestId
+### `app/requirements.txt`
+```
+# Lambda de captura de curvas (obterdadoscurva) — mesmo padrão da obterdadospreco
+requests>=2.31
+loguru>=0.7
+# boto3 já vem no runtime da Lambda, mas a esteira instala só este arquivo antes dos testes: deixar descomentado.
+boto3>=1.28
 ```
 
-**Conferir:** são 7 linhas, a primeira começa com `class HttpRequestError(Exception):` e as outras com 4 ou 8 espaços.
+**Conferir:** a linha `boto3>=1.28` **não** começa com `#`.
 
 ---
 
-## Passo 2: Apagar `app/tests/test_app.py`
+## Passo 2: `app/requirements-tests.txt` (conferir; se diferente, substituir)
 
-É o teste do template do repositório (não testa a captura).
-
-1. Explorer do VS Code → `app` → `tests` → **`test_app.py`**.
-2. Botão direito → **Delete** → **Move to Recycle Bin**.
+### `app/requirements-tests.txt`
+```
+pytest>=7
+pytest-cov>=4
+requests>=2.31
+loguru>=0.7
+boto3>=1.28
+```
 
 ---
 
-## Passo 3: Rodar os testes
+## Passo 3: Testar local
 
-Terminal do VS Code, **na raiz** do repo (o caminho termina em `...\itau-mx3-app-obterdadoscurva>`):
-
+Terminal do VS Code, **na raiz** do repo:
 ```
 python -m pytest app\tests -q
 ```
-
-**Esperado:** só `passed`, sem `ERROR` nem `failed`.
+Esperado: só `passed`.
 
 ---
 
-## Passo 4: Branch certa antes do commit
+## Passo 4: Subir na mesma branch do PR
 
-No canto inferior esquerdo do VS Code aparece **`main*`**. Não faça commit na `main`.
+O PR já está aberto. Basta um commit novo **na mesma branch**: o PR atualiza sozinho e a esteira roda de novo.
 
-1. **GitHub Desktop** → **Current branch** → selecione **`develop`**.
-2. Se ele perguntar o que fazer com as alterações: **Bring my changes to develop** → **Switch branch**.
-3. **Current branch** → **New branch** → nome: `feature/hom-obterdadoscurva` → **Create branch** (base: `develop`).
-4. Se perguntar de novo: **Bring my changes to feature/hom-obterdadoscurva**.
-5. Confira: no topo do Desktop, **Current branch** = `feature/hom-obterdadoscurva`.
-
-Depois siga o **Passo 4** do `HOM_TERRAFORM_OBTERDADOSCURVA.md` (commit, PR para `develop`, DEV, release, HOM).
+1. **GitHub Desktop** → confira: **Current branch** = `feature/hom-obterdadoscurva` (**não** a `develop`).
+2. Em **Changes**, marque `app/requirements.txt` (e o `requirements-tests.txt`, se mudou).
+3. **Summary**: `boto3 no requirements para os testes da esteira` → **Commit to feature/hom-obterdadoscurva**.
+4. **Push origin**.
+5. No GitHub → o PR → aba **Checks** / **Actions**: espere o **1-[FEAT] Build & PR** ficar verde → **Merge**.
 
 ---
 
@@ -74,17 +73,17 @@ Depois siga o **Passo 4** do `HOM_TERRAFORM_OBTERDADOSCURVA.md` (commit, PR para
 
 | O que aparece | O que fazer |
 |---|---|
-| `ImportError: cannot import name '<outro nome>' from 'src.<arquivo>'` | Outro arquivo do `src` também veio do template: me mande o print com o nome |
-| `No module named 'src'` | Rodou fora da raiz: volte para `...\itau-mx3-app-obterdadoscurva>` |
-| `No module named 'boto3'` / `'loguru'` / `'requests'` | `pip install -r app\requirements-tests.txt` |
-| `IndentationError` no `http_request_error.py` | Colou com espaços errados: refaça o Passo 1 pelo botão **Copiar** |
-| Algum `failed` | Me mande o print do nome do teste e da mensagem |
+| `No module named 'requests'` / `'loguru'` | Confira se o `requirements.txt` ficou igual ao do Passo 1 |
+| `No module named 'pytest_cov'` / erro de `--cov` | Me mande o print: a esteira pode instalar o `requirements-tests.txt` em outro passo |
+| Artifactory 502 no `pip install` | Instabilidade: **Re-run failed jobs** |
+| `Protected branch update failed for refs/heads/develop` | Commit foi para a `develop`: refaça na `feature/hom-obterdadoscurva` |
 
 ---
 
 ## Checklist
 
-- [ ] Passo 1: `http_request_error.py` com a classe `HttpRequestError`
-- [ ] Passo 2: `test_app.py` apagado
-- [ ] Passo 3: testes só com `passed`
-- [ ] Passo 4: branch `feature/hom-obterdadoscurva` criada a partir da `develop`
+- [ ] `boto3>=1.28` no `app/requirements.txt` (sem `#`)
+- [ ] `app/requirements-tests.txt` conferido
+- [ ] testes locais `passed`
+- [ ] commit + push na `feature/hom-obterdadoscurva`
+- [ ] **1-[FEAT] Build & PR** verde

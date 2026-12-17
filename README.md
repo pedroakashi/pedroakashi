@@ -1,119 +1,180 @@
-# `.iupipes.yml` da `obterdadoscurva`: o que ainda falta
+# DEV: subir a captura com outro nome (`obterdadoscurvav2`) sem destroy
 
-O bloco `deploy:` ficou **certo** (338890946726 / 494148151653 / 140871378767). ✅
+**Problema:** o deploy do repo novo em DEV falha com `already exists` (log group, SG) e a role aparece como **"Recurso de outro repositório"**, porque a Lambda `obterdadoscurva` de DEV pertence ao repo antigo `itau-mx3-app-lambdacurvaobterdadoscurva`.
 
-Ainda tem **texto do template** em 3 lugares:
+**Contorno:** em **DEV**, dar outro nome para a Lambda do repo novo. O log group, o SG e a role saem do nome da função, então o Terraform cria tudo novo e não esbarra no repo antigo.
 
-| Linha | Campo | Está | Tem que ser |
-|---|---|---|---|
-| 29 | `aws-tech-team-email` | `EMAIL@itau-unibanco.com.br` | `CRTRTProdOpsNovosProdutos@correio.itau.com.br` |
-| 30 | `aws-owner-contact-email` | `EMAIL@itau-unibanco.com.br` | `CRTRTProdOpsNovosProdutos@correio.itau.com.br` |
-| 55 | `sigla-app` | `APP_CODE` | a Sigla-App **deste** repo (ver 2.1) |
-| 56 | `sigla` | `SIGLA` | `MX3` |
-| 57 | `nome-aws` | `AWS_APP` | copiar da `obterdadospreco` (ver 2.2) |
-| 58 | `produto-aws` | `ACCOUNT_NAME` | `Tesourariamurex` |
-| 60–64 | `taac` | só `dev` | `dev` **e** `hom` (sem o `hom`, a ida para HOM pode falhar no TAAC) |
+| | DEV | HOM |
+|---|---|---|
+| Nome da Lambda | **`obterdadoscurvav2`** | `obterdadoscurva` (não muda: lá não existe a antiga) |
+| Tabela | `murex-curves-capture-dev` (a mesma) | `murex-curves-capture-hom` |
+| Fila | `murex-curves-queue-dev` (a mesma) | `murex-curves-queue-hom` |
 
-> Antes de tudo: o `requirements.txt` está com a **bolinha** de não salvo na aba. Clique nele → **Ctrl+S**.
+**O que NÃO muda:** a gravação (`gravardadosmurexuruguai`), a fila, a tabela, o secret, o bucket e o EFS. A captura não tem gatilho de entrada em DEV: ela só **publica** na fila e **grava** na tabela pelo que está no tfvars.
+
+> A Lambda antiga `obterdadoscurva` continua em DEV até o destroy do repo antigo (depois, com o OK do Well). **Teste só a nova** para não ter as duas publicando na fila.
 
 ---
 
-## 1. Bloco `infra:` (substituir do `infra:` até o `destroy`)
+## PASSO 1: Descobrir onde o nome aparece no `infra`
 
-```yaml
-infra:
-  terraform:
-    version: "1.5.7"            # Versão do Terraform a ser utilizada
-    working-directory: 'infra/' # Obrigatorio informar o Path de infraestrutura
-    aws-statefile-acl: "private"
-    aws-s3-data-retention: 0
-    aws-s3-data-classification: "Interna"
-    aws-tech-team-email: "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
-    aws-owner-contact-email: "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
-    destroy: "false"
+1. VS Code → repo **novo** `itau-mx3-app-obterdadoscurva`.
+2. **Ctrl+Shift+F** (busca em todos os arquivos).
+3. No campo de busca: `obterdadoscurva`.
+4. Clique nos **`...`** abaixo da busca → em **files to include** digite: `infra`
+5. Anote cada arquivo e linha que aparecer e classifique pela tabela:
+
+| Onde aparece | Exemplo | Mexer? |
+|---|---|---|
+| `infra/inventories/dev/terraform.tfvars` → `function_name` | `function_name = "obterdadoscurva"` | **Sim** (Passo 2) |
+| `infra/inventories/hom/...` ou `prod/...` | qualquer | **Não** |
+| `main.tf` / `variables.tf` / pasta `iamsr` com o nome **escrito à mão** | `"role-obterdadoscurva-iamsr"`, `name = "obterdadoscurva-lambda-sg"` | **Sim, mas com cuidado** (Passo 3) |
+| `main.tf` montando com variável | `"role-${var.function_name}-iamsr"` | **Não** (já segue o `function_name`) |
+| Tags do Datadog (`fluxo`, `service`, `repo_url`) | `"fluxo" = "obterdadoscurva"` | **Não** (só rótulo) |
+
+> **📸 Me mande o print do resultado da busca** antes do Passo 3. Se o nome da role estiver fixo, eu te passo a troca exata.
+
+---
+
+## PASSO 2: `infra/inventories/dev/terraform.tfvars`
+
+Troque **só** esta linha:
+
+```hcl
+function_name      = "obterdadoscurva"
 ```
 
----
+por:
 
-## 2. Bloco `security:` (substituir do `security:` até o `produto-aws`)
-
-**Antes de colar, troque os 2 valores marcados `TROCAR`:**
-
-```yaml
-security:
-  fortify:
-    environment-analyse: 'public_cloud' # Default: 'private_cloud'. Associado a instancia do fortify (Obrigatorio)
-    sigla-app: 'TROCAR'                 # Sigla-App propria deste repositorio (Obrigatorio)
-    sigla: 'MX3'                        # Sigla cadastrada no BOH (Obrigatorio)
-    nome-aws: 'TROCAR'                  # Nome da aplicacao no BOH (Obrigatorio)
-    produto-aws: 'Tesourariamurex'      # Nome da conta AWS (Obrigatorio)
+```hcl
+function_name      = "obterdadoscurvav2"
 ```
 
-### 2.1. `sigla-app`
+E confira, no mesmo arquivo:
 
-É a Sigla-App **da `obterdadoscurva`** (cada repo tem a sua: a `obterdadospreco` é `MX3-L1001`, a gravação é `MX3-L1072`).
-- Use **a mesma** que está no `sigla_app` do `datadog_configuration` do `infra/inventories/dev/terraform.tfvars` **deste** repo.
-- Se lá estiver `MX3-O1000` e a esteira der **`17513` Sigla-App associada a outro repositório**, essa sigla já está presa a outro repo: confirme com quem cadastrou qual é a da captura. **Não** use a da `obterdadospreco` nem a da gravação.
-
-### 2.2. `nome-aws`
-
-Abra o `.iupipes.yml` da **`obterdadospreco`** → bloco `security` → `fortify` → copie o valor de **`nome-aws`** igual.
-
----
-
-## 3. Bloco `taac:` (substituir do `taac:` até antes do `p4all:`)
-
-```yaml
-taac:
-  dev:
-    failOnError: false ##Em caso de teste com falha, o step do taac apresenta erro(fica vermelho)
-    codebuild:
-      computeType: "BUILD_GENERAL1_SMALL" ##Tipo de maquina codebuild provisionado para executar o teste
-  hom:
-    failOnError: false
-    codebuild:
-      computeType: "BUILD_GENERAL1_SMALL"
+```hcl
+availability_zones = ["sa-east-1b"]
 ```
 
-O `p4all:` já está com `dev` e `hom`: não mexa.
+e dentro do `environment_variables`:
+
+```hcl
+  "FILA_CURVAS_URL"      = "https://sqs.sa-east-1.amazonaws.com/338890946726/murex-curves-queue-dev",
+  "TABLE_NAME"           = "murex-curves-capture-dev",
+  "TTL_DIAS"             = "90",
+  "CAPITALIZACAO"        = "exponencial",
+```
+
+> Em DEV a `1a` e a `1c` estão sem IP: tem que ser **só** `["sa-east-1b"]`.
+> **Não** mexa no `infra/inventories/hom/terraform.tfvars`: em HOM o nome continua `obterdadoscurva`.
 
 ---
 
-## 4. Conferir
+## PASSO 3: Só se o Passo 1 achou nome fixo no `main.tf` ou no `iamsr`
 
-1. **Ctrl+F** no `.iupipes.yml` e procure, um por vez: `EMAIL@`, `APP_CODE`, `SIGLA'`, `AWS_APP`, `ACCOUNT`, `TROCAR`.
-   - `ACCOUNT` só pode aparecer nas 3 linhas `account:` do `deploy`.
-   - Os outros: **0 resultados**.
-2. Indentação com **espaços** (2 por nível). Na barra de baixo do VS Code tem que estar **Spaces: 2**.
-3. **Ctrl+S**.
+**Não altere antes de me mandar o print do Passo 1.** Dependendo de como o arquivo está, trocar o nome fixo muda também o nome em **HOM**, e lá não precisa.
+
+O caminho seguro, se a role estiver fixa, é trocar o texto fixo pela variável, por exemplo:
+
+```hcl
+"role-obterdadoscurva-iamsr"
+```
+
+vira:
+
+```hcl
+"role-${var.function_name}-iamsr"
+```
+
+Assim em DEV fica `role-obterdadoscurvav2-iamsr` e em HOM continua `role-obterdadoscurva-iamsr`.
 
 ---
 
-## 5. Subir
+## PASSO 4: Subir
 
-1. **GitHub Desktop** → **Current branch** = `feature/hom-obterdadoscurva`.
-2. Em **Changes**: `.iupipes.yml` e `app/requirements.txt`.
-3. **Summary**: `iupipes: contas, emails, fortify e taac hom` → **Commit to feature/hom-obterdadoscurva**.
-4. **Push origin** → acompanhe o **1-[FEAT] Build & PR** no PR.
+1. **GitHub Desktop** → repo **novo** → **Current branch**:
+   - se o PR da `feature/hom-obterdadoscurva` **ainda não** foi mergeado: use ela;
+   - se **já** foi mergeado: **`develop`** → **Pull origin** → **New branch** `feature/dev-obterdadoscurvav2` (base: `develop`).
+2. Em **Changes**: o `infra/inventories/dev/terraform.tfvars` (e o arquivo do Passo 3, se mexeu).
+3. **Summary**: `DEV: lambda obterdadoscurvav2 (convivência com o repo antigo)` → **Commit** → **Push origin** / **Publish branch**.
+4. PR para a **`develop`** → **1-[FEAT] Build & PR** verde → **Merge**.
+5. Acompanhe o **2-[DEV] Build & Deploy**. No **Execute Terraform IAC - apply**, esperado:
+   - `aws_cloudwatch_log_group.this: Creation complete` (`/aws/lambda/obterdadoscurvav2`)
+   - `aws_security_group.this[0]: Creation complete` (`obterdadoscurvav2-lambda-sg`)
+   - IAMSR: role **`role-obterdadoscurvav2-iamsr`** com **Dono** = o repo **novo** (`itau-mx3-app-obterdadoscurva`), e **não** "Recurso de outro repositório"
+   - `aws_lambda_function...: Creation complete`
+
+---
+
+## PASSO 5: Depois do deploy (DEV, conta `338890946726`)
+
+### 5.1. Layer do CA (obrigatório)
+1. **Lambda** → **Funções** → **`obterdadoscurvav2`** → **Código** → **Camadas** → **Adicionar uma camada**.
+2. **Especificar um ARN** → cole:
+   ```
+   arn:aws:lambda:sa-east-1:984688426935:layer:cloudsec-itau-ca-bundle-lambda-layer:15
+   ```
+3. **Verificar** → **Adicionar**.
+
+### 5.2. Variáveis
+**Configuração** → **Variáveis de ambiente**:
+
+| Chave | Valor |
+|---|---|
+| `FILA_CURVAS_URL` | `https://sqs.sa-east-1.amazonaws.com/338890946726/murex-curves-queue-dev` |
+| `TABLE_NAME` | `murex-curves-capture-dev` |
+| `URLSts` | `https://des-sts-int.mbi.cloud.ihf` |
+
+### 5.3. Teste (eventos de teste são por função: crie de novo na `obterdadoscurvav2`)
+1. **`obterdadoscurvav2`** → **Testar** → **Criar novo evento** → nome `v2-usd-1012` → cole:
+
+```json
+[
+  {
+    "payload": {
+      "key": null,
+      "value": {
+        "codigo_curva": "2305",
+        "nome_curva": "USD_KLm0_RM01",
+        "data_liberacao": "20261210",
+        "data_inclusao": "2026-12-17T16:00:00Z"
+      }
+    }
+  }
+]
+```
+
+2. **Salvar** → **Testar** → **Detalhes**. Esperado: `"CAPTURADA"` (ou `"DUPLICADA"`, se essa curva/data já foi entregue: **também prova** que a v2 lê a tabela e o IM8).
+3. Se deu `CAPTURADA`: espere 1 minuto → **DynamoDB** → `murex-curves-capture-dev` → item com o `pk`/`sk` do resultado → `status` = **`DELIVERED`** (a gravação continua funcionando igual).
+
+---
+
+## PASSO 6: Avisar o Well
+
+> Oi, Well! Para não precisar destruir a `obterdadoscurva` de DEV agora, subi a captura do repo novo em DEV com o nome `obterdadoscurvav2` (a antiga ainda é do repo `itau-mx3-app-lambdacurvaobterdadoscurva`). Ela usa a mesma tabela e a mesma fila; a gravação não mudou. Em HOM o nome continua `obterdadoscurva`.
+> Quando você puder, combinamos o destroy do repo antigo em DEV para ficar só a v2.
 
 ---
 
 ## Se der erro
 
-| O que aparece | O que fazer |
-|---|---|
-| `17513` Sigla-App associada a outro repositório | `sigla-app` errada ou já usada: ver 2.1 |
-| Erro de YAML / `mapping values are not allowed` | Indentação: refaça o bloco pelo botão **Copiar** |
-| Fortify / AppSec reclamando de `nome-aws` | Valor diferente do BOH: copie de novo da `obterdadospreco` (2.2) |
-| `ACCOUNT_ID_...-statefile-terraform` | O `deploy:` voltou com texto do template: confira o commit |
+| Onde | O que aparece | O que fazer |
+|---|---|---|
+| Deploy | Role ainda `Recurso de outro repositório` | O nome da role está fixo: Passo 3 (me mande o print) |
+| Deploy | `already exists` de outro recurso | Ele tem nome fixo no `infra`: me mande o print com o nome |
+| Deploy | `out of IP addresses` | `availability_zones = ["sa-east-1b"]` (Passo 2) |
+| Teste | `Could not find a suitable TLS CA certificate bundle` | Layer do CA (5.1) |
+| Teste | `AccessDenied` no Secrets Manager | O secret pode ter política só para a role antiga: print para o Well |
+| Teste | `AccessDenied` na fila ou na tabela | Policy do repo novo: confira os 4 blocos (`ControleCurvasDynamoDB`, `LerCredenciaisDeCurvas`, `DecifrarSegredoEFila`, `PublicarNaFilaDeCurvas`) |
 
 ---
 
 ## Checklist
 
-- [ ] `requirements.txt` salvo
-- [ ] `infra`: os 2 e-mails
-- [ ] `security.fortify`: `sigla-app`, `sigla`, `nome-aws`, `produto-aws`
-- [ ] `taac`: `dev` e `hom`
-- [ ] Ctrl+F sem texto do template
-- [ ] Commit + push na `feature/hom-obterdadoscurva`
+- [ ] Passo 1: busca por `obterdadoscurva` no `infra` (📸)
+- [ ] Passo 2: `function_name = "obterdadoscurvav2"` só no tfvars de DEV + `["sa-east-1b"]`
+- [ ] Passo 3: nome fixo trocado pela variável (só se precisou)
+- [ ] Passo 4: deploy de DEV verde, role com dono = repo novo
+- [ ] Passo 5: layer + variáveis + teste `CAPTURADA`/`DUPLICADA`
+- [ ] Passo 6: Well avisado
+- [ ] Depois: destroy do repo antigo em DEV (com OK do Well)

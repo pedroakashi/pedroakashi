@@ -1,3 +1,6 @@
+"repo_url"       = "https://github.com/itau-corp/itau-mx3-app-obterdadoscurva"
+
+
 # Passo a passo: captura do repo novo em DEV como `obterdadoscurvav2`
 
 Guia completo, do VS Code até o teste no console, explicando **o que** fazer, **por que** e **o que tem que aparecer** em cada passo.

@@ -1,78 +1,100 @@
-# Corrigir `InvalidBucketName ACCOUNT_ID_DEV-statefile-terraform` (`obterdadoscurva`)
+# `.iupipes.yml` da `obterdadoscurva`: o que ainda falta
 
-**Erro no job `app / ci-infra-terraform / terraform` → Setup Terraform Backend:**
-```
-An error occurred (InvalidBucketName) when calling the CreateBucket operation: The specified bucket is not valid.
-Bucket Backend: ACCOUNT_ID_DEV-statefile-terraform
-NoSuchBucket ... PutBucketVersioning / PutBucketPolicy
-```
+O bloco `deploy:` ficou **certo** (338890946726 / 494148151653 / 140871378767). ✅
 
-**Causa:** o `.iupipes.yml` do repo novo ainda está com o texto do template **`ACCOUNT_ID_DEV`** no lugar do número da conta. A esteira monta o nome do bucket do Terraform com esse valor (`<conta>-statefile-terraform`) e o nome fica inválido.
+Ainda tem **texto do template** em 3 lugares:
 
-**Correção:** colocar as contas reais no bloco `deploy:` do `.iupipes.yml` (arquivo na **raiz** do repo).
+| Linha | Campo | Está | Tem que ser |
+|---|---|---|---|
+| 29 | `aws-tech-team-email` | `EMAIL@itau-unibanco.com.br` | `CRTRTProdOpsNovosProdutos@correio.itau.com.br` |
+| 30 | `aws-owner-contact-email` | `EMAIL@itau-unibanco.com.br` | `CRTRTProdOpsNovosProdutos@correio.itau.com.br` |
+| 55 | `sigla-app` | `APP_CODE` | a Sigla-App **deste** repo (ver 2.1) |
+| 56 | `sigla` | `SIGLA` | `MX3` |
+| 57 | `nome-aws` | `AWS_APP` | copiar da `obterdadospreco` (ver 2.2) |
+| 58 | `produto-aws` | `ACCOUNT_NAME` | `Tesourariamurex` |
+| 60–64 | `taac` | só `dev` | `dev` **e** `hom` (sem o `hom`, a ida para HOM pode falhar no TAAC) |
+
+> Antes de tudo: o `requirements.txt` está com a **bolinha** de não salvo na aba. Clique nele → **Ctrl+S**.
 
 ---
 
-## Passo 1: Bloco `deploy:` do `.iupipes.yml`
-
-1. VS Code → abra o **`.iupipes.yml`** da **raiz** do repo (fora da pasta `app`).
-2. Ache o bloco que começa com `deploy:` (vai ter `ACCOUNT_ID_DEV`, `ACCOUNT_ID_HOM`, `ACCOUNT_ID_PROD` ou parecido).
-3. Selecione **do `deploy:` até a última linha de `region` do `prod`** → **Delete**.
-4. No lugar, cole (pelo botão **Copiar** do bloco):
+## 1. Bloco `infra:` (substituir do `infra:` até o `destroy`)
 
 ```yaml
-deploy:
-  aws:
-    dev:
-      account: "338890946726"   # Tesourariamurex-dev
-      region:  "sa-east-1"      # Região utilizada para deploy
-    hom:
-      account: "494148151653"   # Tesourariamurex-hom
-      region:  "sa-east-1"      # Região utilizada para deploy
-    prod:
-      account: "140871378767"   # Tesourariamurex-prod
-      region:  "sa-east-1"      # Região utilizada para deploy
+infra:
+  terraform:
+    version: "1.5.7"            # Versão do Terraform a ser utilizada
+    working-directory: 'infra/' # Obrigatorio informar o Path de infraestrutura
+    aws-statefile-acl: "private"
+    aws-s3-data-retention: 0
+    aws-s3-data-classification: "Interna"
+    aws-tech-team-email: "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
+    aws-owner-contact-email: "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
+    destroy: "false"
 ```
 
-5. **Ctrl+S**.
+---
 
-**Conferir:**
-- `deploy:` fica **colado na margem esquerda** (sem espaço antes), igual aos outros blocos (`build:`, `infra:`...).
-- Indentação com **espaços** (2 por nível), nunca Tab.
-- As contas são as **mesmas** do `.iupipes.yml` da `obterdadospreco` / da gravação (abra o de um deles e compare).
+## 2. Bloco `security:` (substituir do `security:` até o `produto-aws`)
+
+**Antes de colar, troque os 2 valores marcados `TROCAR`:**
+
+```yaml
+security:
+  fortify:
+    environment-analyse: 'public_cloud' # Default: 'private_cloud'. Associado a instancia do fortify (Obrigatorio)
+    sigla-app: 'TROCAR'                 # Sigla-App propria deste repositorio (Obrigatorio)
+    sigla: 'MX3'                        # Sigla cadastrada no BOH (Obrigatorio)
+    nome-aws: 'TROCAR'                  # Nome da aplicacao no BOH (Obrigatorio)
+    produto-aws: 'Tesourariamurex'      # Nome da conta AWS (Obrigatorio)
+```
+
+### 2.1. `sigla-app`
+
+É a Sigla-App **da `obterdadoscurva`** (cada repo tem a sua: a `obterdadospreco` é `MX3-L1001`, a gravação é `MX3-L1072`).
+- Use **a mesma** que está no `sigla_app` do `datadog_configuration` do `infra/inventories/dev/terraform.tfvars` **deste** repo.
+- Se lá estiver `MX3-O1000` e a esteira der **`17513` Sigla-App associada a outro repositório**, essa sigla já está presa a outro repo: confirme com quem cadastrou qual é a da captura. **Não** use a da `obterdadospreco` nem a da gravação.
+
+### 2.2. `nome-aws`
+
+Abra o `.iupipes.yml` da **`obterdadospreco`** → bloco `security` → `fortify` → copie o valor de **`nome-aws`** igual.
 
 ---
 
-## Passo 2: Procurar outros textos do template no mesmo arquivo
+## 3. Bloco `taac:` (substituir do `taac:` até antes do `p4all:`)
 
-Ainda no `.iupipes.yml`: **Ctrl+F** e procure, um por vez:
+```yaml
+taac:
+  dev:
+    failOnError: false ##Em caso de teste com falha, o step do taac apresenta erro(fica vermelho)
+    codebuild:
+      computeType: "BUILD_GENERAL1_SMALL" ##Tipo de maquina codebuild provisionado para executar o teste
+  hom:
+    failOnError: false
+    codebuild:
+      computeType: "BUILD_GENERAL1_SMALL"
+```
 
-| Procurar | Se achar |
-|---|---|
-| `ACCOUNT_ID` | Não pode sobrar nenhum: troque pela conta do Passo 1 |
-| `TROCAR` | Copie o valor do mesmo campo do `.iupipes.yml` da `obterdadospreco` (ex.: `nome-aws`) |
-| `<` | Algum campo ainda com `<...>`: me mande o print |
-
-Confira também estes campos (compare com o `.iupipes.yml` da gravação, que já passou na esteira):
-
-| Bloco | Campo | Valor esperado |
-|---|---|---|
-| `build` | `working-directory` | `'app'` |
-| `build` | `requirement-path` | `'requirements.txt'` |
-| `test` | `working-directory` | `'app'` |
-| `test` | `requirement-path` | `'requirements-tests.txt'` |
-| `infra.terraform` | `working-directory` | `'infra/'` |
-| `security.fortify` | `sigla-app` | a Sigla-App **deste** repo (não mexa se já estiver preenchida) |
+O `p4all:` já está com `dev` e `hom`: não mexa.
 
 ---
 
-## Passo 3: Subir na mesma branch do PR
+## 4. Conferir
 
-1. **GitHub Desktop** → **Current branch** = `feature/hom-obterdadoscurva` (**não** a `develop`).
-2. Em **Changes**, marque o `.iupipes.yml`.
-3. **Summary**: `contas AWS no .iupipes.yml` → **Commit to feature/hom-obterdadoscurva**.
-4. **Push origin**.
-5. No GitHub → o PR → acompanhe o **1-[FEAT] Build & PR**: o **Setup Terraform Backend** tem que mostrar `Bucket Backend: 338890946726-statefile-terraform`.
+1. **Ctrl+F** no `.iupipes.yml` e procure, um por vez: `EMAIL@`, `APP_CODE`, `SIGLA'`, `AWS_APP`, `ACCOUNT`, `TROCAR`.
+   - `ACCOUNT` só pode aparecer nas 3 linhas `account:` do `deploy`.
+   - Os outros: **0 resultados**.
+2. Indentação com **espaços** (2 por nível). Na barra de baixo do VS Code tem que estar **Spaces: 2**.
+3. **Ctrl+S**.
+
+---
+
+## 5. Subir
+
+1. **GitHub Desktop** → **Current branch** = `feature/hom-obterdadoscurva`.
+2. Em **Changes**: `.iupipes.yml` e `app/requirements.txt`.
+3. **Summary**: `iupipes: contas, emails, fortify e taac hom` → **Commit to feature/hom-obterdadoscurva**.
+4. **Push origin** → acompanhe o **1-[FEAT] Build & PR** no PR.
 
 ---
 
@@ -80,17 +102,18 @@ Confira também estes campos (compare com o `.iupipes.yml` da gravação, que j�
 
 | O que aparece | O que fazer |
 |---|---|
-| Ainda `ACCOUNT_ID_...` no log | O arquivo editado não foi o da raiz, ou não foi commitado: confira em **Changes** |
-| Erro de YAML / `mapping values are not allowed` | Indentação errada no `deploy:`: refaça o Passo 1 pelo botão **Copiar** |
-| `AccessDenied` no `CreateBucket` / `Assume Role` | Permissão da esteira na conta: me mande o print |
-| `already exists` (Lambda, role, policy) no plan/apply | Recurso do repo antigo ainda existe em DEV: me mande o print (não apague nada sem o Well) |
-| `17513` Sigla-App associada a outro repositório | Sigla-App do `fortify` já usada por outro repo: confira com quem cadastrou |
+| `17513` Sigla-App associada a outro repositório | `sigla-app` errada ou já usada: ver 2.1 |
+| Erro de YAML / `mapping values are not allowed` | Indentação: refaça o bloco pelo botão **Copiar** |
+| Fortify / AppSec reclamando de `nome-aws` | Valor diferente do BOH: copie de novo da `obterdadospreco` (2.2) |
+| `ACCOUNT_ID_...-statefile-terraform` | O `deploy:` voltou com texto do template: confira o commit |
 
 ---
 
 ## Checklist
 
-- [ ] `deploy:` com `338890946726` / `494148151653` / `140871378767`
-- [ ] Nenhum `ACCOUNT_ID` nem `TROCAR` sobrando no `.iupipes.yml`
+- [ ] `requirements.txt` salvo
+- [ ] `infra`: os 2 e-mails
+- [ ] `security.fortify`: `sigla-app`, `sigla`, `nome-aws`, `produto-aws`
+- [ ] `taac`: `dev` e `hom`
+- [ ] Ctrl+F sem texto do template
 - [ ] Commit + push na `feature/hom-obterdadoscurva`
-- [ ] **Setup Terraform Backend** verde com `338890946726-statefile-terraform`

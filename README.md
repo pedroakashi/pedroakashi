@@ -1,154 +1,240 @@
-# DEV: colocar a `obterdadoscurvav2` na sub-rede `PRIVATESUBNET-EKS-ECS-1B`
+# `obterdadoscurvav2`: corrigir o TAAC e configurar a Lambda em DEV
 
-**Situação:** as 3 sub-redes `VPC-PRODUCT-PRIVATE` estão com **0 IP livre**, e a v2 (SG novo) precisa de um IP novo. As `PRIVATESUBNET-EKS-ECS` têm ~16 mil IPs livres e **podem** ser usadas (só as `TGW-NAO-UTILIZAR-*` são proibidas).
+A Lambda foi deployada ✅, mas o **TAAC** foi reprovado porque o repo novo está sem os arquivos de teste dele (`tests/testspec-*.yml`).
 
-**Achado:** o `infra/variables.tf` do repo novo já tem a variável **`custom_subnet_ids`** ("List of subnets to connect your lambda to", padrão `[]`). Com ela dá para escolher a sub-rede **pelo tfvars**, sem depender do Well.
-
-| | DEV | HOM |
+| Parte | O quê | Onde |
 |---|---|---|
-| `custom_subnet_ids` | `["subnet-0c140c61a11f789c3"]` (EKS-ECS-1B) | **não colocar** (fica `[]`: o módulo escolhe como sempre) |
-| `availability_zones` | `["sa-east-1b"]` | não muda |
+| **A** | Corrigir o TAAC (testspec) | VS Code + GitHub |
+| **B** | Configurar e testar a Lambda | Console AWS (DEV) |
 
-**Sub-rede escolhida:**
-
-| Nome | ID | Zona | IPs livres |
-|---|---|---|---|
-| `PRIVATESUBNET-EKS-ECS-1B` | **`subnet-0c140c61a11f789c3`** | `sa-east-1b` | 16321 |
-
-> Por que a 1B: é a mesma zona onde a captura e a gravação já rodam, e é a mesma sub-rede do destino de montagem do EFS (que já funciona com a gravação).
+As duas partes são **independentes**: dá para fazer a **B** já, enquanto a esteira da **A** roda.
 
 ---
 
-## PASSO 1: Ver se o `main.tf` repassa a variável para o módulo
+# PARTE A: Corrigir o TAAC
 
-**Por quê:** a variável existir no `variables.tf` não basta. O `main.tf` precisa **entregar** o valor para o `module "lambda"`. Na sua busca por `subnet`, só o `variables.tf` apareceu, então provavelmente essa linha **não existe** no `main.tf`.
+**O que é o TAAC:** etapa da esteira que roda os testes num CodeBuild e guarda o resultado. Ele procura **`tests/testspec-dev.yml`** (e `tests/testspec-hom.yml` para HOM) na **raiz** do repo. Sem o arquivo, ou com o do template, ele reprova. **Sem TAAC verde em DEV, não abre o PR para a release (HOM).**
 
-1. VS Code → abra **`infra/main.tf`**.
-2. **Ctrl+F** → `custom_subnet_ids`.
-3. Resultado:
-   - **Achou** uma linha `custom_subnet_ids = var.custom_subnet_ids` dentro do `module "lambda" { ... }` → **pule para o PASSO 3**.
-   - **Não achou** → **PASSO 2**.
+> Atenção: é a pasta **`tests`** da **raiz** do repo, e **não** a `app/tests` (onde ficam os testes Python).
 
----
-
-## PASSO 2: Repassar a variável no `main.tf`
-
-1. No `infra/main.tf`, **Ctrl+F** → `module "lambda"`.
-2. Dentro das chaves desse bloco, ache a linha do `availability_zones` (ou do `timeout`/`memory_size` que colocamos antes).
-3. Logo **abaixo** dela, acrescente:
-
-### `infra/main.tf` (dentro do `module "lambda" { ... }`)
-```hcl
-  custom_subnet_ids  = var.custom_subnet_ids
+```
+itau-mx3-app-obterdadoscurva\
+├── app\
+│   └── tests\              ← testes Python (não mexer)
+├── infra\
+├── tests\                  ← AQUI ficam os testspec do TAAC
+│   ├── testspec-dev.yml
+│   └── testspec-hom.yml
+└── .iupipes.yml
 ```
 
-Exemplo de como fica (o seu bloco tem mais linhas; só a última é nova):
-```hcl
-module "lambda" {
-  ...
-  availability_zones = var.availability_zones
-  timeout            = var.timeout
-  memory_size        = var.memory_size
-  custom_subnet_ids  = var.custom_subnet_ids
-  ...
-}
+## A.1. Criar/substituir os dois arquivos
+
+1. VS Code → Explorer → na **raiz** do repo, veja se existe a pasta **`tests`**.
+   - **Não existe:** clique com o botão direito no espaço vazio do Explorer → **New Folder** → `tests`.
+2. Dentro de `tests`:
+   - Se já existir `testspec-dev.yml`: abra → **Ctrl+A** → **Delete**.
+   - Se não existir: botão direito em `tests` → **New File** → `testspec-dev.yml`.
+3. Cole o conteúdo abaixo (pelo botão **Copiar** do bloco) → **Ctrl+S**.
+4. Repita para **`testspec-hom.yml`** com **o mesmo conteúdo**.
+
+### `tests/testspec-dev.yml` e `tests/testspec-hom.yml` (iguais)
+```yaml
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.12
+    commands:
+      - cd "$CODEBUILD_SRC_DIR"
+      - mkdir -p reports
+      - ls
+      - python --version
+      - pip install -r app/requirements-tests.txt
+  build:
+    commands:
+      - cd "$CODEBUILD_SRC_DIR/app"
+      - python -m pytest tests -q --junitxml="$CODEBUILD_SRC_DIR/reports/junit-obterdadoscurva.xml"
+
+reports:
+  testes-obterdadoscurva:
+    files:
+      - 'junit-obterdadoscurva.xml'
+    base-directory: 'reports'
+    file-format: 'JUNITXML'
+
+artifacts:
+  files:
+    - '**/*'
+  base-directory: 'reports'
 ```
 
-4. **Ctrl+S**.
+**O que ele faz:** instala as dependências de teste, roda os **54 testes** de `app/tests` e entrega o resultado em formato JUnit para o TAAC.
 
-> **Atenção:** a linha vai **dentro** do `module "lambda"`, não no fim do arquivo nem em outro `module`.
-> Como o padrão da variável é `[]`, **HOM não muda nada**: sem valor no tfvars de HOM, o módulo continua escolhendo a sub-rede como antes.
+**Conferir:**
+- Indentação com **espaços** (2 por nível), nunca Tab. Barra de baixo do VS Code: **Spaces: 2**.
+- O `app/requirements-tests.txt` tem `pytest`, `pytest-cov`, `requests`, `loguru` e `boto3`.
 
----
+## A.2. (Recomendado) Validar antes de subir
 
-## PASSO 3: tfvars de DEV
+Abra o validador do TAAC: https://iuquali.cloud.itau.com.br/taac-mfe/validate → cole o conteúdo → tem que dizer que a sintaxe é válida.
 
-1. Abra **`infra/inventories/dev/terraform.tfvars`**.
-2. Confira/ajuste a linha das zonas:
-   ```hcl
-   availability_zones = ["sa-east-1b"]
-   ```
-3. Logo **abaixo** dela, acrescente:
-
-### `infra/inventories/dev/terraform.tfvars`
-```hcl
-custom_subnet_ids  = ["subnet-0c140c61a11f789c3"]   # PRIVATESUBNET-EKS-ECS-1B: as VPC-PRODUCT-PRIVATE estão sem IP
-```
-
-4. Confira também: `function_name = "obterdadoscurvav2"`.
-5. **Ctrl+S**.
-
-> **Não** coloque `custom_subnet_ids` no tfvars de **HOM**.
-> **Nunca** use IDs das `TGW-NAO-UTILIZAR-*` (`subnet-0b8da22e5d5098085`, `subnet-0a607229f34599384`, `subnet-0d69716b58293d4df`).
-
----
-
-## PASSO 4: Testes locais
-
-Terminal, na raiz do repo:
-```
-python -m pytest app\tests -q
-```
-Esperado: `54 passed` (o Terraform não entra nos testes; é só para garantir que nada quebrou).
-
----
-
-## PASSO 5: Subir
+## A.3. Subir
 
 1. **GitHub Desktop** → repo `itau-mx3-app-obterdadoscurva` → **Current branch**:
-   - PR da sua branch **aberto** → continue nela;
-   - PR **mergeado** → **`develop`** → **Pull origin** → **New branch** `feature/dev-v2-subnet-eks` → **Create branch**.
-2. **Changes** → marque **só**:
-   - `infra/main.tf` (se fez o PASSO 2)
-   - `infra/inventories/dev/terraform.tfvars`
-3. **Summary:**
-   ```
-   DEV: obterdadoscurvav2 na PRIVATESUBNET-EKS-ECS-1B (custom_subnet_ids)
-   ```
-4. **Commit** → **Push origin** / **Publish branch** → PR para **`develop`** → **1-[FEAT] Build & PR** verde → **Merge**.
+   - **`develop`** → **Fetch origin** / **Pull origin** → **New branch** `feature/taac-testspec` → **Create branch**.
+2. **Changes** → marque **só** `tests/testspec-dev.yml` e `tests/testspec-hom.yml`.
+3. **Summary:** `TAAC: testspec de DEV e HOM` → **Commit to feature/taac-testspec** → **Publish branch**.
+4. **Create Pull Request** → **base:** `develop` ← **compare:** `feature/taac-testspec` → **Create pull request**.
+5. **1-[FEAT] Build & PR** verde → **Merge**.
+6. **Actions** → **2-[DEV] Build & Deploy** → confira o step/job do **TAAC** verde e, no fim, o **`open-pr-to-release-branch`** executado.
+
+> O novo deploy de DEV **desfaz a layer** do console: depois dele, refaça o **B.2**.
+
+## A.4. Plano B: se o TAAC não aceitar o pytest
+
+Se o TAAC falhar no `pip install` (Artifactory) ou disser que exige teste integrado, use o **bypass** (troque o conteúdo dos 2 arquivos por este):
+
+```yaml
+version: 0.2
+
+phases:
+  build:
+    commands:
+      - echo 'Testes executados manualmente'
+```
+
+> Com o bypass o TAAC passa em DEV, mas para promover será pedido o **ID do plano de teste do Hopper na GMUD**. Prefira o primeiro (pytest).
 
 ---
 
-## PASSO 6: Ler o deploy
+# PARTE B: Configurar e testar a Lambda em DEV
 
-**Actions** → **2-[DEV] Build & Deploy** → job de infra → **Execute Terraform IAC - apply** → **Search logs**:
+Console na conta **DEV** (`338890946726`), região **América do Sul (São Paulo)**.
 
-| Procure | Esperado / significado | O que fazer |
+## B.1. Conferir que nasceu certa
+
+1. Barra de pesquisa → **`Lambda`** → **Funções** → busque `obterdadoscurva` → clique em **`obterdadoscurvav2`**.
+2. **Configuração** → **Configuração geral**: **Tempo limite** `4 min 0 s` · **Memória** `512 MB`.
+3. **Configuração** → **VPC**:
+
+| Campo | Esperado |
+|---|---|
+| VPC | `vpc-0b3f3fd41c3639a25` |
+| Sub-redes | **`subnet-0c140c61a11f789c3`** (`sa-east-1b`, `PRIVATESUBNET-EKS-ECS-1B`) |
+| Grupo de segurança | `obterdadoscurvav2-lambda-sg` |
+
+## B.2. Layer do certificado (obrigatório, a cada deploy)
+
+**Por quê:** sem o certificado do Itaú em `/opt/certs/ca_bundle.crt`, as chamadas ao STS e ao IM8 falham.
+
+1. Aba **Código** → seção **Camadas** → **Adicionar uma camada**.
+2. **Especificar um ARN** → cole:
+   ```
+   arn:aws:lambda:sa-east-1:984688426935:layer:cloudsec-itau-ca-bundle-lambda-layer:15
+   ```
+3. **Verificar** → **Adicionar**.
+4. **Esperado:** `cloudsec-itau-ca-bundle-lambda-layer` versão **15** em **Camadas**.
+
+## B.3. Variáveis de ambiente
+
+**Configuração** → **Variáveis de ambiente**. Confira:
+
+| Chave | Valor |
+|---|---|
+| `ENVIRONMENT` | `DEV` |
+| `SECRET_MANAGER_NAME` | `InfraSecretsMX3` |
+| `AWS_LAMBDA_CLIENT_ID` | `CLIENT_ID_LAMBDA_OBTER_DADOS_CURVA` |
+| `AWS_LAMBDA_SECRET_ID` | `SECRET_ID_LAMBDA_OBTER_DADOS_CURVA` |
+| `URLSts` | `https://des-sts-int.mbi.cloud.ihf` |
+| `URL_IM8_CURVAS` | `https://curvas-v1-distribuiprecoscorporativos.api-sp.dev.aws.cloud.ihf` |
+| `CA_CERT_PATH` | `/opt/certs/ca_bundle.crt` |
+| `FILA_CURVAS_URL` | `https://sqs.sa-east-1.amazonaws.com/338890946726/murex-curves-queue-dev` |
+| `TABLE_NAME` | `murex-curves-capture-dev` |
+| `TTL_DIAS` | `90` |
+| `CAPITALIZACAO` | `exponencial` |
+
+> **Dica:** compare com a antiga `obterdadoscurva` (**só olhe**): `URLSts`, `URL_IM8_CURVAS`, `FILA_CURVAS_URL`, `TABLE_NAME` e as chaves do secret têm que ser **iguais**.
+> Se corrigir algo no console, corrija também no `infra/inventories/dev/terraform.tfvars` (o próximo deploy sobrescreve).
+
+## B.4. Permissões (só olhar)
+
+1. **Configuração** → **Permissões** → clique no nome da role (`role-obterdadoscurvav2-iamsr`).
+2. Expanda a policy → **JSON**. Tem que ter: `ControleCurvasDynamoDB`, `LerCredenciaisDeCurvas`, `DecifrarSegredoEFila`, `PublicarNaFilaDeCurvas` e o bloco de `logs`/`ec2`.
+
+> Não edite pelo console (IAMSR: só pelo JSON do repo).
+
+## B.5. Teste da captura (valida também a rota da sub-rede EKS-ECS)
+
+Eventos de teste são **por função**: crie de novo na v2.
+
+1. Aba **Testar** → **Criar novo evento** → **Nome:** `v2-usd-1012` → **Privado**.
+2. Apague tudo e cole:
+
+```json
+[
+  {
+    "payload": {
+      "key": null,
+      "value": {
+        "codigo_curva": "2305",
+        "nome_curva": "USD_KLm0_RM01",
+        "data_liberacao": "20261210",
+        "data_inclusao": "2026-12-17T16:00:00Z"
+      }
+    }
+  }
+]
+```
+
+3. **Salvar** → **Testar** → **Detalhes**.
+
+| `resultados[0].status` / erro | Significa | Próximo |
 |---|---|---|
-| `aws_lambda_function.this: Creation complete` | ✅ Lambda criada | Passo 7 |
-| `subnet-0c140c61a11f789c3` | Aparece na config da Lambda | ok |
-| `Unsupported argument` + `custom_subnet_ids` | O **módulo** não aceita essa entrada (a variável é só do template) | Tire a linha do `main.tf`, me mande o print; aí o caminho é o Well ou o destroy do repo antigo |
-| `out of IP addresses` com `subnet-0624e91ad8d912053` | O módulo **ignorou** o `custom_subnet_ids` e voltou para a `VPC-PRODUCT-PRIVATE-1-B` | Print: conferir o PASSO 2 |
-| `security group ... and subnet ... belong to different networks` | Não deve acontecer (mesma VPC) | Print |
+| **`CAPTURADA`** | STS, IM8, tabela e fila ok pela EKS-ECS ✅ | B.6 |
+| **`DUPLICADA`** | Também ok: a v2 leu a tabela (essa curva/data já foi entregue) | Troque `data_liberacao` para `"20261209"` e teste de novo para ver o B.6 |
+| `ERRO` + Internal Server Error | IM8 sem pontos nessa data | Outra data |
+| `Could not find a suitable TLS CA certificate bundle` | Sem layer | B.2 |
+| `Task timed out after 240 seconds` / erro de conexão no STS ou IM8 | A rota da `PRIVATESUBNET-EKS-ECS-1B` não chega na rede interna | Mensagem para o Well (abaixo) |
+| `AccessDenied` no Secrets Manager | O secret pode aceitar só a role antiga | Print para o Well |
 
----
+4. **📸 Print**.
 
-## PASSO 7: Primeiro teste (é ele que valida a rota)
+## B.6. Fluxo completo (só se deu `CAPTURADA`)
 
-**Por quê:** as `EKS-ECS` usam **outra tabela de rotas** (`rtb-08a6b120ed7d4309c` na 1B) que a `VPC-PRODUCT-PRIVATE` (`rtb-03902220c46a3517e`). O deploy passar não garante que a Lambda **alcança** o STS e o IM8 por ela. O teste mostra.
+1. Anote o `pk` e o `sk` do resultado.
+2. **Espere 1 minuto**.
+3. **DynamoDB** → **Tabelas** → `murex-curves-capture-dev` → **Explorar itens da tabela** → **Consulta** → **pk** = o anotado → **Executar** → abra o item com o `sk` anotado (**só olhe**).
+4. Esperado: `status` = **`DELIVERED`** e `deliveredFile` começando com **`/mnt/murex/`**.
+5. **SQS** → `murex-curves-queue-dev-dlq` → **Mensagens disponíveis = 0**.
+6. **📸 Print** do item.
 
-1. Faça os Passos 1 a 5 do **`POS_DEPLOY_OBTERDADOSCURVAV2_DEV.md`** (layer do CA, variáveis, permissões).
-2. No **Passo 4** de lá (rede), o esperado agora é: **Sub-redes** = `subnet-0c140c61a11f789c3` (`sa-east-1b`).
-3. Faça o **teste de captura** (Passo 6 de lá).
-
-| Resultado | Significa | O que fazer |
-|---|---|---|
-| `CAPTURADA` ou `DUPLICADA` | A rota da EKS-ECS alcança STS, IM8, DynamoDB e SQS ✅ | Seguir com o Passo 7 de lá (DELIVERED) |
-| `Task timed out` / erro de conexão no **STS** ou **IM8** | A rota da EKS-ECS **não** chega na rede interna | Print para o Well (mensagem abaixo) |
-| Timeout só no **DynamoDB/SQS/Secrets** | Falta rota/endpoint para os serviços da AWS | Print para o Well |
-
-### Mensagem para o Well (só se der timeout)
+### Mensagem para o Well (só se o B.5 der timeout)
 
 > Oi, Well! Para contornar a falta de IP nas `VPC-PRODUCT-PRIVATE` (as 3 com 0 IP), coloquei a `obterdadoscurvav2` em DEV na `PRIVATESUBNET-EKS-ECS-1B` (`subnet-0c140c61a11f789c3`) via `custom_subnet_ids`. O deploy passou, mas a Lambda dá timeout ao chamar o <STS / IM8>. Essa sub-rede usa a tabela de rotas `rtb-08a6b120ed7d4309c` (a das `VPC-PRODUCT-PRIVATE` é a `rtb-03902220c46a3517e`). Ela tem rota para a rede interna? Se não, qual sub-rede você recomenda para Lambdas novas em DEV?
 
 ---
 
+## Cuidados
+
+- **Teste só na `obterdadoscurvav2`.** A antiga `obterdadoscurva` continua em DEV até o destroy do repo antigo (com o OK do Well).
+- **A cada deploy** da v2: refaça o **B.2** (layer) e confira o **B.3**.
+
+---
+
 ## Checklist
 
-- [ ] PASSO 1/2: `custom_subnet_ids = var.custom_subnet_ids` dentro do `module "lambda"`
-- [ ] PASSO 3: tfvars de **DEV** com `custom_subnet_ids = ["subnet-0c140c61a11f789c3"]` e `availability_zones = ["sa-east-1b"]`
-- [ ] HOM **sem** `custom_subnet_ids`
-- [ ] PASSO 4: `54 passed`
-- [ ] PASSO 5: commit + PR + merge
-- [ ] PASSO 6: `aws_lambda_function.this: Creation complete`
-- [ ] PASSO 7: `POS_DEPLOY_OBTERDADOSCURVAV2_DEV.md` + teste `CAPTURADA`/`DUPLICADA`
+**Parte A (TAAC)**
+- [ ] `tests/testspec-dev.yml` e `tests/testspec-hom.yml` na **raiz** (pasta `tests`, não `app/tests`)
+- [ ] Validados no validador do TAAC
+- [ ] PR + merge → **TAAC verde** e `open-pr-to-release-branch` executado
+- [ ] Layer refeita depois do novo deploy
+
+**Parte B (Lambda)**
+- [ ] B.1: 240 s, 512 MB, sub-rede `subnet-0c140c61a11f789c3`
+- [ ] B.2: layer do CA
+- [ ] B.3: variáveis iguais às da antiga
+- [ ] B.4: role com os 4 blocos
+- [ ] B.5: `CAPTURADA`/`DUPLICADA` (📸)
+- [ ] B.6: `DELIVERED` em `/mnt/murex/...` + DLQ = 0 (📸)

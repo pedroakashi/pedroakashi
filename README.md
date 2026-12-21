@@ -1,240 +1,484 @@
-# `obterdadoscurvav2`: corrigir o TAAC e configurar a Lambda em DEV
+# Etapa 1: Lambda de captura (recepção SFTP)
 
-A Lambda foi deployada ✅, mas o **TAAC** foi reprovado porque o repo novo está sem os arquivos de teste dele (`tests/testspec-*.yml`).
+Objetivo desta etapa: deixar a **Lambda de captura** pronta, testada no seu computador e rodando em **dev**, e já descobrir se o acesso à Conta Hubble funciona.
 
-| Parte | O quê | Onde |
-|---|---|---|
-| **A** | Corrigir o TAAC (testspec) | VS Code + GitHub |
-| **B** | Configurar e testar a Lambda | Console AWS (DEV) |
+Valores usados aqui (os mesmos do `README_recepcao_sftp.md`):
 
-As duas partes são **independentes**: dá para fazer a **B** já, enquanto a esteira da **A** roda.
-
----
-
-# PARTE A: Corrigir o TAAC
-
-**O que é o TAAC:** etapa da esteira que roda os testes num CodeBuild e guarda o resultado. Ele procura **`tests/testspec-dev.yml`** (e `tests/testspec-hom.yml` para HOM) na **raiz** do repo. Sem o arquivo, ou com o do template, ele reprova. **Sem TAAC verde em DEV, não abre o PR para a release (HOM).**
-
-> Atenção: é a pasta **`tests`** da **raiz** do repo, e **não** a `app/tests` (onde ficam os testes Python).
-
-```
-itau-mx3-app-obterdadoscurva\
-├── app\
-│   └── tests\              ← testes Python (não mexer)
-├── infra\
-├── tests\                  ← AQUI ficam os testspec do TAAC
-│   ├── testspec-dev.yml
-│   └── testspec-hom.yml
-└── .iupipes.yml
-```
-
-## A.1. Criar/substituir os dois arquivos
-
-1. VS Code → Explorer → na **raiz** do repo, veja se existe a pasta **`tests`**.
-   - **Não existe:** clique com o botão direito no espaço vazio do Explorer → **New Folder** → `tests`.
-2. Dentro de `tests`:
-   - Se já existir `testspec-dev.yml`: abra → **Ctrl+A** → **Delete**.
-   - Se não existir: botão direito em `tests` → **New File** → `testspec-dev.yml`.
-3. Cole o conteúdo abaixo (pelo botão **Copiar** do bloco) → **Ctrl+S**.
-4. Repita para **`testspec-hom.yml`** com **o mesmo conteúdo**.
-
-### `tests/testspec-dev.yml` e `tests/testspec-hom.yml` (iguais)
-```yaml
-version: 0.2
-
-phases:
-  install:
-    runtime-versions:
-      python: 3.12
-    commands:
-      - cd "$CODEBUILD_SRC_DIR"
-      - mkdir -p reports
-      - ls
-      - python --version
-      - pip install -r app/requirements-tests.txt
-  build:
-    commands:
-      - cd "$CODEBUILD_SRC_DIR/app"
-      - python -m pytest tests -q --junitxml="$CODEBUILD_SRC_DIR/reports/junit-obterdadoscurva.xml"
-
-reports:
-  testes-obterdadoscurva:
-    files:
-      - 'junit-obterdadoscurva.xml'
-    base-directory: 'reports'
-    file-format: 'JUNITXML'
-
-artifacts:
-  files:
-    - '**/*'
-  base-directory: 'reports'
-```
-
-**O que ele faz:** instala as dependências de teste, roda os **54 testes** de `app/tests` e entrega o resultado em formato JUnit para o TAAC.
-
-**Conferir:**
-- Indentação com **espaços** (2 por nível), nunca Tab. Barra de baixo do VS Code: **Spaces: 2**.
-- O `app/requirements-tests.txt` tem `pytest`, `pytest-cov`, `requests`, `loguru` e `boto3`.
-
-## A.2. (Recomendado) Validar antes de subir
-
-Abra o validador do TAAC: https://iuquali.cloud.itau.com.br/taac-mfe/validate → cole o conteúdo → tem que dizer que a sintaxe é válida.
-
-## A.3. Subir
-
-1. **GitHub Desktop** → repo `itau-mx3-app-obterdadoscurva` → **Current branch**:
-   - **`develop`** → **Fetch origin** / **Pull origin** → **New branch** `feature/taac-testspec` → **Create branch**.
-2. **Changes** → marque **só** `tests/testspec-dev.yml` e `tests/testspec-hom.yml`.
-3. **Summary:** `TAAC: testspec de DEV e HOM` → **Commit to feature/taac-testspec** → **Publish branch**.
-4. **Create Pull Request** → **base:** `develop` ← **compare:** `feature/taac-testspec` → **Create pull request**.
-5. **1-[FEAT] Build & PR** verde → **Merge**.
-6. **Actions** → **2-[DEV] Build & Deploy** → confira o step/job do **TAAC** verde e, no fim, o **`open-pr-to-release-branch`** executado.
-
-> O novo deploy de DEV **desfaz a layer** do console: depois dele, refaça o **B.2**.
-
-## A.4. Plano B: se o TAAC não aceitar o pytest
-
-Se o TAAC falhar no `pip install` (Artifactory) ou disser que exige teste integrado, use o **bypass** (troque o conteúdo dos 2 arquivos por este):
-
-```yaml
-version: 0.2
-
-phases:
-  build:
-    commands:
-      - echo 'Testes executados manualmente'
-```
-
-> Com o bypass o TAAC passa em DEV, mas para promover será pedido o **ID do plano de teste do Hopper na GMUD**. Prefira o primeiro (pytest).
-
----
-
-# PARTE B: Configurar e testar a Lambda em DEV
-
-Console na conta **DEV** (`338890946726`), região **América do Sul (São Paulo)**.
-
-## B.1. Conferir que nasceu certa
-
-1. Barra de pesquisa → **`Lambda`** → **Funções** → busque `obterdadoscurva` → clique em **`obterdadoscurvav2`**.
-2. **Configuração** → **Configuração geral**: **Tempo limite** `4 min 0 s` · **Memória** `512 MB`.
-3. **Configuração** → **VPC**:
-
-| Campo | Esperado |
+| Placeholder | Valor |
 |---|---|
-| VPC | `vpc-0b3f3fd41c3639a25` |
-| Sub-redes | **`subnet-0c140c61a11f789c3`** (`sa-east-1b`, `PRIVATESUBNET-EKS-ECS-1B`) |
-| Grupo de segurança | `obterdadoscurvav2-lambda-sg` |
+| Repositório | `itau-<sigla>-lambda-captura-sftp` (nome definido no IU Pipes) |
+| `SUA-SIGLA` | Sigla do sistema, **como a Hubble usa** (pasta no bucket). Ex.: `AB1` |
+| `sua-sigla` | Mesma sigla em minúsculas (nomes de bucket). Ex.: `ab1` |
+| Lambda | `SUA-SIGLA-captura-sftp-dev` |
+| Bucket da Hubble | `b2b-receive-dev` (Conta Hubble dev `645236067732`) |
+| Bucket de entrada | `sua-sigla-sftp-entrada-dev` |
+| Transformadora | `SUA-SIGLA-transformadora-dev` (ainda não precisa existir nesta etapa) |
 
-## B.2. Layer do certificado (obrigatório, a cada deploy)
+---
 
-**Por quê:** sem o certificado do Itaú em `/opt/certs/ca_bundle.crt`, as chamadas ao STS e ao IM8 falham.
+## 1. Estrutura do repositório
 
-1. Aba **Código** → seção **Camadas** → **Adicionar uma camada**.
-2. **Especificar um ARN** → cole:
+O IU Pipes cria a parte de infra (`.iupipes.yml`, `.github/`, `infra/`). Nesta etapa você **acrescenta** só o que está marcado com ⬅:
+
+```
+itau-<sigla>-lambda-captura-sftp/
+├── .github/                       (criado pelo IU Pipes)
+├── infra/                         (criado pelo IU Pipes)
+│   ├── main.tf
+│   └── inventories/dev|hom|prod/
+├── .iupipes.yml                   (criado pelo IU Pipes)
+├── app/
+│   └── lambda_function.py         ⬅ código da Lambda
+├── tests/
+│   └── test_lambda_function.py    ⬅ testes (rodam sem AWS)
+├── events/
+│   └── teste-acesso-hubble.json   ⬅ evento para testar no console
+├── requirements-dev.txt           ⬅ dependências só para rodar os testes
+└── .gitignore                     ⬅ (se o template já tiver um, só acrescente as linhas)
+```
+
+> Se o template do IU Pipes já tiver uma pasta própria para o código (ex.: `src/` em vez de `app/`), use a dele. Nesse caso, troque `"app"` na linha `sys.path.insert(...)` do arquivo de testes.
+
+---
+
+## 2. Preparar o ambiente no seu computador (Windows)
+
+Faça tudo no terminal do VS Code (**Terminal → Novo Terminal**), **dentro da pasta do repositório clonado**.
+
+1. Confira o Python:
    ```
-   arn:aws:lambda:sa-east-1:984688426935:layer:cloudsec-itau-ca-bundle-lambda-layer:15
+   python --version
    ```
-3. **Verificar** → **Adicionar**.
-4. **Esperado:** `cloudsec-itau-ca-bundle-lambda-layer` versão **15** em **Camadas**.
+   Deve aparecer `Python 3.12.x` (ou mais novo). Se der erro, instale o Python pela loja de software da empresa.
 
-## B.3. Variáveis de ambiente
+2. Crie e ative um ambiente virtual:
+   ```
+   python -m venv .venv
+   .venv\Scripts\activate
+   ```
+   O começo da linha do terminal passa a mostrar `(.venv)`.
+   > Se o PowerShell bloquear com erro de *execution policy*, troque o terminal para **Command Prompt** (seta ao lado do **+** no terminal do VS Code → **Command Prompt**) e rode o `activate` de novo.
 
-**Configuração** → **Variáveis de ambiente**. Confira:
+3. Instale as dependências de teste:
+   ```
+   pip install -r requirements-dev.txt
+   ```
+   > Se der erro de conexão/SSL, a rede do banco exige o repositório interno de pacotes (Artifactory). Pergunte ao time qual `index-url` usar no pip.
+
+---
+
+## 3. Criar os arquivos
+
+Crie cada arquivo no caminho indicado e cole o conteúdo inteiro.
+
+### `app/lambda_function.py`
+
+```python
+"""
+Lambda de captura - recepção SFTP (FTF / Squad Hubble)
+
+Acionada pela SQS (assíncrona). Para cada arquivo novo em
+b2b-receive-<amb>/SUA-SIGLA/ :
+  1. assume a role cross-account na Conta Hubble
+  2. copia o arquivo para o nosso bucket de entrada
+  3. invoca a Lambda transformadora (síncrona) passando bucket/key
+"""
+import json
+import os
+import urllib.parse
+
+import boto3
+from boto3.s3.transfer import TransferConfig
+
+# ---- configuração (variáveis de ambiente - ver Passo 6) ----
+HUBBLE_ROLE_ARN = os.environ["HUBBLE_ROLE_ARN"]          # role criada na Conta Hubble
+SFG_BUCKET_RECEIVE = os.environ["SFG_BUCKET_RECEIVE"]    # b2b-receive-<amb>
+SFG_PREFIX = os.environ["SFG_PREFIX"]                    # SUA-SIGLA
+BUCKET_ENTRADA = os.environ["BUCKET_ENTRADA"]            # sua-sigla-sftp-entrada-<amb>
+TRANSFORMADORA = os.environ["TRANSFORMADORA_FUNCTION"]   # SUA-SIGLA-transformadora-<amb>
+
+sts = boto3.client("sts")
+ls3 = boto3.client("s3")          # S3 da nossa conta
+lambda_client = boto3.client("lambda")
+
+# cópia em partes (multipart) para arquivos grandes
+transfer_config = TransferConfig(
+    multipart_threshold=64 * 1024 * 1024,
+    multipart_chunksize=64 * 1024 * 1024,
+    max_concurrency=10,
+)
+
+
+def cliente_s3_hubble():
+    """Assume a role da Conta Hubble e devolve um client S3 com essas credenciais."""
+    login = sts.assume_role(
+        RoleArn=HUBBLE_ROLE_ARN,
+        RoleSessionName="captura_sftp_lambda",
+    )
+    cred = login["Credentials"]
+    return boto3.client(
+        "s3",
+        aws_access_key_id=cred["AccessKeyId"],
+        aws_secret_access_key=cred["SecretAccessKey"],
+        aws_session_token=cred["SessionToken"],
+    )
+
+
+def extrair_arquivos(record):
+    """
+    Lê a mensagem da SQS e devolve [(bucket, key), ...].
+
+    A mensagem pode chegar como:
+      - envelope do SNS (Type=Notification) com o evento do S3 dentro de "Message"
+      - evento do S3 direto
+    O formato exato do SNS da Hubble deve ser confirmado no 1º teste
+    (o JSON bruto é logado quando não for reconhecido).
+    """
+    body = json.loads(record["body"])
+
+    if body.get("Type") == "Notification" and "Message" in body:
+        body = json.loads(body["Message"])
+
+    if body.get("Event") == "s3:TestEvent":
+        print("[INFO] s3:TestEvent recebido - ignorando")
+        return []
+
+    arquivos = []
+    for r in body.get("Records", []):
+        if "s3" in r:
+            bucket = r["s3"]["bucket"]["name"]
+            key = urllib.parse.unquote_plus(r["s3"]["object"]["key"])
+            arquivos.append((bucket, key))
+
+    if not arquivos:
+        raise ValueError("Formato de mensagem não reconhecido: " + json.dumps(body)[:2000])
+
+    return arquivos
+
+
+def copiar_para_entrada(rs3, bucket, key):
+    """Copia o arquivo do bucket da Hubble para o nosso bucket de entrada (mesma key)."""
+    response = rs3.get_object(Bucket=bucket, Key=key)
+    print("[INFO] recebendo arquivo '{0}' modificado em {1} ({2} bytes)".format(
+        key, response["LastModified"], response["ContentLength"]))
+
+    ls3.upload_fileobj(
+        Fileobj=response["Body"],
+        Bucket=BUCKET_ENTRADA,
+        Key=key,
+        Config=transfer_config,
+    )
+    # metadados gravados pelo FTF (ex.: mailbox / product), se existirem
+    return response.get("Metadata", {})
+
+
+def chamar_transformadora(key, metadata):
+    """Invoca a transformadora de forma SÍNCRONA (RequestResponse)."""
+    resp = lambda_client.invoke(
+        FunctionName=TRANSFORMADORA,
+        InvocationType="RequestResponse",
+        Payload=json.dumps({"bucket": BUCKET_ENTRADA, "key": key, "metadata": metadata}),
+    )
+    payload = json.loads(resp["Payload"].read() or "{}")
+    if resp.get("FunctionError"):
+        raise RuntimeError("Transformadora falhou: {0}".format(payload))
+    print("[INFO] transformadora OK: {0}".format(payload))
+
+
+def lambda_handler(event, context):
+    rs3 = cliente_s3_hubble()
+    falhas = []
+
+    for record in event.get("Records", []):
+        try:
+            for bucket, key in extrair_arquivos(record):
+                if bucket != SFG_BUCKET_RECEIVE:
+                    print("[WARN] bucket inesperado '{0}' - ignorando".format(bucket))
+                    continue
+                if not key.startswith(SFG_PREFIX + "/") or key.endswith("/"):
+                    print("[WARN] key fora da pasta da sigla ou é pasta: '{0}' - ignorando".format(key))
+                    continue
+
+                metadata = copiar_para_entrada(rs3, bucket, key)
+                chamar_transformadora(key, metadata)
+
+        except Exception as e:
+            print("[ERROR] mensagem {0}: {1}".format(record.get("messageId"), e))
+            falhas.append({"itemIdentifier": record["messageId"]})
+
+    # só as mensagens com erro voltam para a fila (ReportBatchItemFailures)
+    return {"batchItemFailures": falhas}
+```
+
+### `tests/test_lambda_function.py`
+
+```python
+"""
+Testes da Lambda de captura - rodam no seu computador, sem AWS.
+Todos os acessos à AWS (STS, S3, Lambda) são simulados com mock.
+
+Rodar:  pytest -v
+"""
+import io
+import json
+import os
+import sys
+from datetime import datetime
+from unittest import mock
+
+import pytest
+
+# variáveis de ambiente que a Lambda lê ao ser importada
+os.environ.update({
+    "AWS_DEFAULT_REGION": "sa-east-1",
+    "HUBBLE_ROLE_ARN": "arn:aws:iam::645236067732:role/sfg-connect-direct-SUA-SIGLA-x-account-role",
+    "SFG_BUCKET_RECEIVE": "b2b-receive-dev",
+    "SFG_PREFIX": "SUA-SIGLA",
+    "BUCKET_ENTRADA": "sua-sigla-sftp-entrada-dev",
+    "TRANSFORMADORA_FUNCTION": "SUA-SIGLA-transformadora-dev",
+})
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import lambda_function as lf  # noqa: E402
+
+
+# ---------- helpers ----------
+
+def evento_s3(key, bucket="b2b-receive-dev"):
+    return {"Records": [{"s3": {"bucket": {"name": bucket}, "object": {"key": key}}}]}
+
+
+def mensagem_sqs(body, message_id="msg-1"):
+    return {"messageId": message_id, "body": json.dumps(body)}
+
+
+def envelope_sns(evento):
+    return {"Type": "Notification", "Message": json.dumps(evento)}
+
+
+@pytest.fixture
+def aws():
+    """Substitui todos os clients AWS da Lambda por mocks."""
+    hubble_s3 = mock.MagicMock()
+    hubble_s3.get_object.return_value = {
+        "Body": io.BytesIO(b"conteudo"),
+        "LastModified": datetime(2026, 12, 21, 10, 0, 0),
+        "ContentLength": 8,
+        "Metadata": {"product": "PRODUTO-X"},
+    }
+
+    sts = mock.MagicMock()
+    sts.assume_role.return_value = {"Credentials": {
+        "AccessKeyId": "AKIA...", "SecretAccessKey": "segredo", "SessionToken": "token"}}
+
+    ls3 = mock.MagicMock()
+
+    lam = mock.MagicMock()
+    lam.invoke.return_value = {"Payload": io.BytesIO(b'{"status": "ok"}')}
+
+    with mock.patch.object(lf, "sts", sts), \
+         mock.patch.object(lf, "ls3", ls3), \
+         mock.patch.object(lf, "lambda_client", lam), \
+         mock.patch.object(lf.boto3, "client", return_value=hubble_s3):
+        yield {"sts": sts, "ls3": ls3, "lambda": lam, "hubble_s3": hubble_s3}
+
+
+# ---------- testes ----------
+
+def test_mensagem_sns_copia_e_chama_transformadora(aws):
+    body = envelope_sns(evento_s3("SUA-SIGLA/curvas/arquivo+1.txt"))
+    resultado = lf.lambda_handler({"Records": [mensagem_sqs(body)]}, None)
+
+    assert resultado == {"batchItemFailures": []}
+    aws["sts"].assume_role.assert_called_once()
+    # key com "+" vem codificada do S3 e precisa virar espaço
+    aws["hubble_s3"].get_object.assert_called_once_with(
+        Bucket="b2b-receive-dev", Key="SUA-SIGLA/curvas/arquivo 1.txt")
+    assert aws["ls3"].upload_fileobj.call_args.kwargs["Bucket"] == "sua-sigla-sftp-entrada-dev"
+    assert aws["ls3"].upload_fileobj.call_args.kwargs["Key"] == "SUA-SIGLA/curvas/arquivo 1.txt"
+
+    payload = json.loads(aws["lambda"].invoke.call_args.kwargs["Payload"])
+    assert payload == {"bucket": "sua-sigla-sftp-entrada-dev",
+                       "key": "SUA-SIGLA/curvas/arquivo 1.txt",
+                       "metadata": {"product": "PRODUTO-X"}}
+    assert aws["lambda"].invoke.call_args.kwargs["InvocationType"] == "RequestResponse"
+
+
+def test_evento_s3_direto_tambem_funciona(aws):
+    body = evento_s3("SUA-SIGLA/arquivo.csv")
+    resultado = lf.lambda_handler({"Records": [mensagem_sqs(body)]}, None)
+
+    assert resultado == {"batchItemFailures": []}
+    aws["lambda"].invoke.assert_called_once()
+
+
+def test_arquivo_fora_da_pasta_da_sigla_e_ignorado(aws):
+    body = evento_s3("OUTRA-SIGLA/arquivo.csv")
+    resultado = lf.lambda_handler({"Records": [mensagem_sqs(body)]}, None)
+
+    assert resultado == {"batchItemFailures": []}
+    aws["hubble_s3"].get_object.assert_not_called()
+    aws["lambda"].invoke.assert_not_called()
+
+
+def test_s3_test_event_e_ignorado(aws):
+    resultado = lf.lambda_handler(
+        {"Records": [mensagem_sqs({"Event": "s3:TestEvent"})]}, None)
+
+    assert resultado == {"batchItemFailures": []}
+    aws["hubble_s3"].get_object.assert_not_called()
+
+
+def test_formato_desconhecido_volta_para_a_fila(aws):
+    resultado = lf.lambda_handler(
+        {"Records": [mensagem_sqs({"qualquer": "coisa"}, "msg-ruim")]}, None)
+
+    assert resultado == {"batchItemFailures": [{"itemIdentifier": "msg-ruim"}]}
+
+
+def test_erro_na_transformadora_volta_para_a_fila(aws):
+    aws["lambda"].invoke.return_value = {
+        "FunctionError": "Unhandled",
+        "Payload": io.BytesIO(b'{"errorMessage": "deu ruim"}'),
+    }
+    body = evento_s3("SUA-SIGLA/arquivo.csv")
+    resultado = lf.lambda_handler({"Records": [mensagem_sqs(body, "msg-2")]}, None)
+
+    assert resultado == {"batchItemFailures": [{"itemIdentifier": "msg-2"}]}
+
+
+def test_so_a_mensagem_com_erro_volta(aws):
+    ok = mensagem_sqs(evento_s3("SUA-SIGLA/ok.csv"), "msg-ok")
+    ruim = mensagem_sqs({"qualquer": "coisa"}, "msg-ruim")
+    resultado = lf.lambda_handler({"Records": [ok, ruim]}, None)
+
+    assert resultado == {"batchItemFailures": [{"itemIdentifier": "msg-ruim"}]}
+```
+
+### `events/teste-acesso-hubble.json`
+
+Troque `SUA-SIGLA` pela sigla real antes de usar.
+
+```json
+{
+  "Records": [
+    {
+      "messageId": "teste-acesso-hubble",
+      "body": "{\"Records\": [{\"s3\": {\"bucket\": {\"name\": \"b2b-receive-dev\"}, \"object\": {\"key\": \"SUA-SIGLA/teste-inexistente.txt\"}}}]}"
+    }
+  ]
+}
+```
+
+### `requirements-dev.txt`
+
+```
+boto3
+pytest
+```
+
+> O `boto3` já vem dentro do runtime da Lambda. Esse arquivo serve **só para os testes locais** e não vai no pacote da Lambda.
+
+### `.gitignore`
+
+```
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+```
+
+---
+
+## 4. Rodar os testes no seu computador
+
+Com o `(.venv)` ativo, na raiz do repositório:
+
+```
+pytest -v
+```
+
+Resultado esperado:
+
+```
+tests/test_lambda_function.py::test_mensagem_sns_copia_e_chama_transformadora PASSED
+tests/test_lambda_function.py::test_evento_s3_direto_tambem_funciona PASSED
+tests/test_lambda_function.py::test_arquivo_fora_da_pasta_da_sigla_e_ignorado PASSED
+tests/test_lambda_function.py::test_s3_test_event_e_ignorado PASSED
+tests/test_lambda_function.py::test_formato_desconhecido_volta_para_a_fila PASSED
+tests/test_lambda_function.py::test_erro_na_transformadora_volta_para_a_fila PASSED
+tests/test_lambda_function.py::test_so_a_mensagem_com_erro_volta PASSED
+========== 7 passed ==========
+```
+
+Os testes simulam a AWS inteira. Eles conferem que a Lambda:
+
+- entende a mensagem tanto no envelope do SNS quanto no evento S3 direto;
+- converte o `+` do nome do arquivo de volta em espaço;
+- ignora o que estiver fora da pasta `SUA-SIGLA/`;
+- devolve para a fila **só** a mensagem que falhou.
+
+---
+
+## 5. Subir para o repositório
+
+```
+git checkout -b feature/lambda-captura
+git add .
+git commit -m "feat: lambda de captura da recepcao SFTP (FTF)"
+git push -u origin feature/lambda-captura
+```
+
+Depois abra o PR no GitHub e rode a pipeline do IU Pipes para **dev**.
+
+> Nesta etapa, **não** coloque ainda o `aws_lambda_event_source_mapping` no `main.tf`. Ele depende da SQS, que é a próxima etapa. Primeiro valide o acesso à Hubble (Passo 7).
+
+---
+
+## 6. Configurar a Lambda em dev (console)
+
+Confira ou ajuste no console depois que a pipeline rodar. Se o template do IU Pipes define essas configurações no `infra/`, coloque os mesmos valores lá.
+
+1. Barra de busca do console → **Lambda** → menu da esquerda **Funções** → clique em `SUA-SIGLA-captura-sftp-dev`.
+2. Aba **Configuração** → **Configuração geral** → **Editar**:
+   - **Memória:** `1024` MB
+   - **Tempo limite:** `15` min `0` s
+   - **Salvar**
+3. Aba **Configuração** → **Variáveis de ambiente** → **Editar** → **Adicionar variável de ambiente** (uma linha para cada):
 
 | Chave | Valor |
 |---|---|
-| `ENVIRONMENT` | `DEV` |
-| `SECRET_MANAGER_NAME` | `InfraSecretsMX3` |
-| `AWS_LAMBDA_CLIENT_ID` | `CLIENT_ID_LAMBDA_OBTER_DADOS_CURVA` |
-| `AWS_LAMBDA_SECRET_ID` | `SECRET_ID_LAMBDA_OBTER_DADOS_CURVA` |
-| `URLSts` | `https://des-sts-int.mbi.cloud.ihf` |
-| `URL_IM8_CURVAS` | `https://curvas-v1-distribuiprecoscorporativos.api-sp.dev.aws.cloud.ihf` |
-| `CA_CERT_PATH` | `/opt/certs/ca_bundle.crt` |
-| `FILA_CURVAS_URL` | `https://sqs.sa-east-1.amazonaws.com/338890946726/murex-curves-queue-dev` |
-| `TABLE_NAME` | `murex-curves-capture-dev` |
-| `TTL_DIAS` | `90` |
-| `CAPITALIZACAO` | `exponencial` |
+| `HUBBLE_ROLE_ARN` | `arn:aws:iam::645236067732:role/sfg-connect-direct-SUA-SIGLA-x-account-role` |
+| `SFG_BUCKET_RECEIVE` | `b2b-receive-dev` |
+| `SFG_PREFIX` | `SUA-SIGLA` |
+| `BUCKET_ENTRADA` | `sua-sigla-sftp-entrada-dev` |
+| `TRANSFORMADORA_FUNCTION` | `SUA-SIGLA-transformadora-dev` |
 
-> **Dica:** compare com a antiga `obterdadoscurva` (**só olhe**): `URLSts`, `URL_IM8_CURVAS`, `FILA_CURVAS_URL`, `TABLE_NAME` e as chaves do secret têm que ser **iguais**.
-> Se corrigir algo no console, corrija também no `infra/inventories/dev/terraform.tfvars` (o próximo deploy sobrescreve).
+   → **Salvar**.
+4. Aba **Configuração** → **Permissões**: o **Nome da função** (role) deve ser `SUA-SIGLA-captura-sftp-role-dev`, com a policy do Passo 3 do `README_recepcao_sftp.md`.
 
-## B.4. Permissões (só olhar)
+---
 
-1. **Configuração** → **Permissões** → clique no nome da role (`role-obterdadoscurvav2-iamsr`).
-2. Expanda a policy → **JSON**. Tem que ter: `ControleCurvasDynamoDB`, `LerCredenciaisDeCurvas`, `DecifrarSegredoEFila`, `PublicarNaFilaDeCurvas` e o bloco de `logs`/`ec2`.
+## 7. Teste de acesso à Hubble (descobre se precisa pedir algo)
 
-> Não edite pelo console (IAMSR: só pelo JSON do repo).
+1. Na Lambda `SUA-SIGLA-captura-sftp-dev` → aba **Testar**.
+2. Marque **Criar novo evento**.
+3. **Nome do evento:** `teste-acesso-hubble`
+4. No campo **JSON do evento**, apague tudo e cole o conteúdo de `events/teste-acesso-hubble.json`, já com a sigla trocada.
+5. Clique em **Salvar** e depois em **Testar**.
 
-## B.5. Teste da captura (valida também a rota da sub-rede EKS-ECS)
+Leia o resultado:
 
-Eventos de teste são **por função**: crie de novo na v2.
-
-1. Aba **Testar** → **Criar novo evento** → **Nome:** `v2-usd-1012` → **Privado**.
-2. Apague tudo e cole:
-
-```json
-[
-  {
-    "payload": {
-      "key": null,
-      "value": {
-        "codigo_curva": "2305",
-        "nome_curva": "USD_KLm0_RM01",
-        "data_liberacao": "20261210",
-        "data_inclusao": "2026-12-17T16:00:00Z"
-      }
-    }
-  }
-]
-```
-
-3. **Salvar** → **Testar** → **Detalhes**.
-
-| `resultados[0].status` / erro | Significa | Próximo |
+| O que aparece | Significado | Próximo passo |
 |---|---|---|
-| **`CAPTURADA`** | STS, IM8, tabela e fila ok pela EKS-ECS ✅ | B.6 |
-| **`DUPLICADA`** | Também ok: a v2 leu a tabela (essa curva/data já foi entregue) | Troque `data_liberacao` para `"20261209"` e teste de novo para ver o B.6 |
-| `ERRO` + Internal Server Error | IM8 sem pontos nessa data | Outra data |
-| `Could not find a suitable TLS CA certificate bundle` | Sem layer | B.2 |
-| `Task timed out after 240 seconds` / erro de conexão no STS ou IM8 | A rota da `PRIVATESUBNET-EKS-ECS-1B` não chega na rede interna | Mensagem para o Well (abaixo) |
-| `AccessDenied` no Secrets Manager | O secret pode aceitar só a role antiga | Print para o Well |
+| **Resultado da execução: falha**, com `...is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::645236067732:role/sfg-connect-direct-...` | O AssumeRole foi negado. A AWS usa a mesma mensagem para dois motivos: falta permissão na **sua** policy, ou a role da Hubble não existe ou **não confia** na sua role | ① Confira se a policy da sua role tem o bloco `AssumeRoleHubble` com o ARN certo. ② Se tiver, abra o pedido para a Squad Hubble (Passo 4 do `README_recepcao_sftp.md`) com o ARN `arn:aws:iam::SUA-CONTA-AWS:role/SUA-SIGLA-captura-sftp-role-dev` |
+| **Resultado da execução: êxito**, com `batchItemFailures: [teste-acesso-hubble]`, e no log `[ERROR] ... GetObject operation: ... NoSuchKey` **ou** `Access Denied` | ✅ O **AssumeRole funcionou**. A Lambda entrou na Conta Hubble e só não achou o arquivo de teste, que não existe mesmo | Nada a pedir para a role. Seguir para a Etapa 2 (SQS) |
 
-4. **📸 Print**.
-
-## B.6. Fluxo completo (só se deu `CAPTURADA`)
-
-1. Anote o `pk` e o `sk` do resultado.
-2. **Espere 1 minuto**.
-3. **DynamoDB** → **Tabelas** → `murex-curves-capture-dev` → **Explorar itens da tabela** → **Consulta** → **pk** = o anotado → **Executar** → abra o item com o `sk` anotado (**só olhe**).
-4. Esperado: `status` = **`DELIVERED`** e `deliveredFile` começando com **`/mnt/murex/`**.
-5. **SQS** → `murex-curves-queue-dev-dlq` → **Mensagens disponíveis = 0**.
-6. **📸 Print** do item.
-
-### Mensagem para o Well (só se o B.5 der timeout)
-
-> Oi, Well! Para contornar a falta de IP nas `VPC-PRODUCT-PRIVATE` (as 3 com 0 IP), coloquei a `obterdadoscurvav2` em DEV na `PRIVATESUBNET-EKS-ECS-1B` (`subnet-0c140c61a11f789c3`) via `custom_subnet_ids`. O deploy passou, mas a Lambda dá timeout ao chamar o <STS / IM8>. Essa sub-rede usa a tabela de rotas `rtb-08a6b120ed7d4309c` (a das `VPC-PRODUCT-PRIVATE` é a `rtb-03902220c46a3517e`). Ela tem rota para a rede interna? Se não, qual sub-rede você recomenda para Lambdas novas em DEV?
+> Para ver o log completo: aba **Monitorar** → **Visualizar logs do CloudWatch** → clique no stream mais recente.
 
 ---
 
-## Cuidados
+## Próximas etapas
 
-- **Teste só na `obterdadoscurvav2`.** A antiga `obterdadoscurva` continua em DEV até o destroy do repo antigo (com o OK do Well).
-- **A cada deploy** da v2: refaça o **B.2** (layer) e confira o **B.3**.
-
----
-
-## Checklist
-
-**Parte A (TAAC)**
-- [ ] `tests/testspec-dev.yml` e `tests/testspec-hom.yml` na **raiz** (pasta `tests`, não `app/tests`)
-- [ ] Validados no validador do TAAC
-- [ ] PR + merge → **TAAC verde** e `open-pr-to-release-branch` executado
-- [ ] Layer refeita depois do novo deploy
-
-**Parte B (Lambda)**
-- [ ] B.1: 240 s, 512 MB, sub-rede `subnet-0c140c61a11f789c3`
-- [ ] B.2: layer do CA
-- [ ] B.3: variáveis iguais às da antiga
-- [ ] B.4: role com os 4 blocos
-- [ ] B.5: `CAPTURADA`/`DUPLICADA` (📸)
-- [ ] B.6: `DELIVERED` em `/mnt/murex/...` + DLQ = 0 (📸)
+- **Etapa 2:** SQS pelo IU Pipes + `aws_lambda_event_source_mapping` no `main.tf` + pedido de inscrição no SNS da Hubble.
+- **Etapa 3:** Lambda transformadora + bucket de templates + EFS.

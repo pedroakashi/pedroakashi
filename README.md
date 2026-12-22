@@ -1,5 +1,12 @@
-python -m pytest app\tests\test_lambda_function.py -v
 
+import os
+
+os.environ.setdefault("AWS_DEFAULT_REGION", "sa-east-1")
+os.environ.setdefault("HUBBLE_ROLE_ARN", "arn:aws:iam::645236067732:role/sfg-connect-direct-MX3-x-account-role")
+os.environ.setdefault("SFG_BUCKET_RECEIVE", "b2b-receive-dev")
+os.environ.setdefault("SFG_PREFIX", "SUA-SIGLA")
+os.environ.setdefault("BUCKET_ENTRADA", "sua-sigla-sftp-entrada-dev")
+os.environ.setdefault("TRANSFORMADORA_FUNCTION", "SUA-SIGLA-transformadora-dev")
 
 
 # Etapa 1: Lambda de captura (recepção SFTP)

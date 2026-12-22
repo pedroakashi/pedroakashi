@@ -1,3 +1,7 @@
+python -m pytest app\tests\test_lambda_function.py -v
+
+
+
 # Etapa 1: Lambda de captura (recepção SFTP)
 
 Objetivo desta etapa: deixar a **Lambda de captura** pronta, testada no seu computador e rodando em **dev**, e já descobrir se o acesso à Conta Hubble funciona.

@@ -1,74 +1,63 @@
-# Preencher todos os campos com (Obrigatorio)
+###########################################################################
+# Configurações básicas do recurso no ambiente de Desenvolvimento
+###########################################################################
+availability_zones = ["sa-east-1b"]                                      # Somente AZ com IP disponível (a subnet da outra AZ está sem IPs)
+function_name      = "mx3-captura-sftp-dev"                              # Nome da função Lambda.
+runtime            = "python3.12"                                        # Versão do Runtime.
+handler            = "lambda_function.lambda_handler"                    # Handler da função Lambda.
+description        = "Captura de arquivos recebidos via SFTP (FTF / Squad Hubble)"
+account_name       = "Tesourariamurex"                                   # Nome da conta AWS.
+environment_variables = {                                                # Variáveis de ambiente da função Lambda.
+  "ENVIRONMENT"             = "DEV",
+  "HUBBLE_ROLE_ARN"         = "arn:aws:iam::645236067732:role/sfg-connect-direct-MX3-x-account-role",
+  "SFG_BUCKET_RECEIVE"      = "b2b-receive-dev",
+  "SFG_PREFIX"              = "MX3",
+  "BUCKET_ENTRADA"          = "mx3-sftp-entrada-dev",
+  "TRANSFORMADORA_FUNCTION" = "mx3-transformadora-sftp-dev"
+}
+owner_team_email = "CRTRTProdOpsNovosProdutos@correio.itau.com.br"      # Email do owner da conta AWS.
+tech_team_email  = "CRTRTProdOpsNovosProdutos@correio.itau.com.br"      # Email do time técnico responsável pelo recurso.
+squad_id         = "Plataforma Offshore"                                 # ID da Squad responsável pelo recurso.
+sigla            = "mx3"                                                 # Sigla do time responsável pelo recurso.
 
-project:
-  language: python
+###########################################################################
+# O módulo já cria por padrão um security group para a lambda, use a seção abaixo se quiser adicionar
+# OBS: No produto Lambda não é necessário configurar as regras de inbound
+# Por padrão o módulo já adiciona regras de outbound para os seguintes IPs e portas:
+# 0.0.0.0/0:443, 10.0.0.0/8:ALL, 172.16.0.0/12:ALL, 192.168.0.0/16:ALL
+###########################################################################
+# egress_rules = [
+#   {
+#     description     = "Regra de outbound adicional"
+#     from_port       = 443
+#     to_port         = 443
+#     protocol        = "tcp"
+#     cidr_blocks     = ["192.168.0.0/16"]
+#     self            = false
+#     security_groups = null
+#     prefix_list_ids = null
+#   }
+# ]
 
-build:
-  python-version: '3.12'      # Default: '3.11'. Versao que o projeto sera buildado
-  working-directory: 'app'    # Default: '.'. Pasta onde se encontra o projeto
-  architecture: 'x64'         # Default: 'x64'. Arquitetura a qual sera feito o build
-  requirement-path: 'requirements.txt'
+###########################################################################
+# Configuração do CodeDeploy
+###########################################################################
+deployment_alias                   = "dev"                               # Alias do ambiente de deploy.
+deployment_auto_rollback_using_cw  = false                               # Habilita auto rollback.
+deployment_auto_rollback_using_cw_mode = "CONSERVATIVE"                  # CONSERVATIVE (default).
+deployment_strategy                = "CodeDeployDefault.LambdaAllAtOnce" # Estratégia de deploy.
 
-test:
-  working-directory: 'app'
-  requirement-path: 'requirements-tests.txt'
-
-publish:
-  exclude-folder-or-file: 'off'
-  deploy-only: '.'
-  copy-all-dependency: true
-  install-dependency-path: '.'
-
-infra:
-  terraform:
-    version: "1.5.7"                    # Versao do Terraform a ser utilizada
-    working-directory: 'infra/'         # Obrigatorio informar o Path de infraestrutura
-    aws-statefile-acl: "private"
-    aws-s3-data-retention: 0
-    aws-s3-data-classification: "Interna"
-    aws-tech-team-email: "<<EMAIL_TIME_TECNICO>>"        # mesmo valor do tech_team_email do terraform.tfvars
-    aws-owner-contact-email: "<<EMAIL_OWNER_DA_CONTA>>"  # mesmo valor do owner_team_email do terraform.tfvars
-    destroy: "false"
-
-deploy:
-  aws:
-    dev:
-      account: "<<CONTA_DEV_12_DIGITOS>>"     # ID numerico da conta de DEV, sem tracos
-      region: "sa-east-1"
-    hom:
-      account: "<<CONTA_HOM_12_DIGITOS>>"     # ID numerico da conta de HOM, sem tracos
-      region: "sa-east-1"
-    prod:
-      account: "<<CONTA_PROD_12_DIGITOS>>"    # ID numerico da conta de PROD, sem tracos
-      region: "sa-east-1"
-
-quality:
-  sonar:
-    language: python
-    working-directory: 'app'
-    projectPropertiesPath: ''
-    parameters: ''
-
-security:
-  fortify:
-    environment-analyse: 'public_cloud'
-    sigla-app: '<<SIGLA_APP_NO_BOH>>'        # codigo da app cadastrada no BOH (copiar do repo de curvas)
-    sigla: 'MX3'
-    nome-aws: '<<NOME_DA_APLICACAO_NO_BOH>>' # nome da aplicacao no BOH (copiar do repo de curvas)
-    produto-aws: 'Tesourariamurex'           # nome da conta AWS (mesmo account_name do terraform.tfvars)
-
-taac:
-  dev:
-    failOnError: false
-    codebuild:
-      computeType: "BUILD_GENERAL1_SMALL"
-
-p4all:
-  dev:
-    failOnError: false
-    codebuild:
-      computeType: "BUILD_GENERAL1_SMALL"
-  hom:
-    failOnError: false
-    codebuild:
-      computeType: "BUILD_GENERAL1_SMALL"
+###########################################################################
+# Configuração do Datadog Agent
+# OBS: em dev e hom a api_key é obrigatória e precisa começar com 'org-itau-<ambiente>-'
+###########################################################################
+datadog_configuration = {
+  enable = false
+  tags = {
+    "sigla"      = "mx3"
+    "condominio" = "devops"
+  }
+  api_key       = "org-itau-dev-mx3-tesourariamurex-captura-sftp"
+  service       = "mx3-tesourariamurex-captura-sftp"
+  trace_enabled = false
+}

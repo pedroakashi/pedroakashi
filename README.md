@@ -1,7 +1,12 @@
 ###########################################################################
 # Configurações básicas do recurso no ambiente de Desenvolvimento
 ###########################################################################
-availability_zones = ["sa-east-1b"]                                      # Somente AZ com IP disponível (a subnet da outra AZ está sem IPs)
+availability_zones = ["sa-east-1a", "sa-east-1b", "sa-east-1c"]           # Availability Zones da função
+custom_subnet_ids  = [                                                  # Subnets PRIVATESUBNET-EKS-ECS (as VPC-PRODUCT-PRIVATE estao sem IP)
+  "subnet-0d229abdbb24948a8",                                           # PRIVATESUBNET-EKS-ECS-1A
+  "subnet-0c140c61a11f789c3",                                           # PRIVATESUBNET-EKS-ECS-1B
+  "subnet-058854f96731a1d9c"                                            # PRIVATESUBNET-EKS-ECS-1C
+]
 function_name      = "mx3-captura-sftp-dev"                              # Nome da função Lambda.
 runtime            = "python3.12"                                        # Versão do Runtime.
 handler            = "lambda_function.lambda_handler"                    # Handler da função Lambda.
@@ -61,3 +66,9 @@ datadog_configuration = {
   service       = "mx3-tesourariamurex-captura-sftp"
   trace_enabled = false
 }
+
+###########################################################################
+# Configurações avançadas
+# CloudWatch Logs habilitado (obrigatório enquanto o Datadog estiver com enable = false)
+###########################################################################
+disable_cloudwatch_logs = false

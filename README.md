@@ -1,79 +1,13 @@
-{
-    "Version": "2012-10-17",
-    "Statement": [
-        {
-            "Action": [
-                "dynamodb:GetItem"
-            ],
-            "Effect": "Allow",
-            "Resource": "*"
-        },
-        {
-            "Effect": "Allow",
-            "Action": [
-                "logs:CreateLogGroup",
-                "logs:CreateLogStream",
-                "logs:PutLogEvents",
-                "ec2:CreateNetworkInterface",
-                "ec2:DescribeNetworkInterfaces",
-                "ec2:DeleteNetworkInterface",
-                "ec2:AssignPrivateIpAddresses",
-                "ec2:UnassignPrivateIpAddresses"
-            ],
-            "Resource": "*"
-        },
-        {
-            "Sid": "AssumeRoleHubble",
-            "Effect": "Allow",
-            "Action": "sts:AssumeRole",
-            "Resource": "arn:aws:iam::645236067732:role/sfg-connect-direct-MX3-x-account-role"
-        },
-        {
-            "Sid": "BucketEntrada",
-            "Effect": "Allow",
-            "Action": [
-                "s3:GetObject",
-                "s3:PutObject",
-                "s3:ListBucket",
-                "s3:AbortMultipartUpload",
-                "s3:ListMultipartUploadParts",
-                "s3:ListBucketMultipartUploads"
-            ],
-            "Resource": [
-                "arn:aws:s3:::mx3-sftp-entrada-dev",
-                "arn:aws:s3:::mx3-sftp-entrada-dev/*"
-            ]
-        },
-        {
-            "Sid": "KmsContaDev",
-            "Effect": "Allow",
-            "Action": [
-                "kms:GenerateDataKey",
-                "kms:Decrypt"
-            ],
-            "Resource": "arn:aws:kms:sa-east-1:<NUMERO_CONTA_DEV>:key/*"
-        },
-        {
-            "Sid": "InvocaTransformadora",
-            "Effect": "Allow",
-            "Action": "lambda:InvokeFunction",
-            "Resource": "arn:aws:lambda:sa-east-1:<NUMERO_CONTA_DEV>:function:mx3-transformadora-sftp-dev*"
-        },
-        {
-            "Sid": "ConsumirSqs",
-            "Effect": "Allow",
-            "Action": [
-                "sqs:ReceiveMessage",
-                "sqs:DeleteMessage",
-                "sqs:GetQueueAttributes",
-                "sqs:ChangeMessageVisibility"
-            ],
-            "Resource": "arn:aws:sqs:sa-east-1:<NUMERO_CONTA_DEV>:mx3-captura-sftp-dev"
-        }
-    ]
-}
+Well, bom dia! Vou abrir o RITM para a Squad Hubble liberar o acesso da nossa
+Lambda de captura (mx3-captura-sftp-dev) ao FTF em dev.
 
+O formulário pergunta "Role já existente?":
+- Sim: só altera uma role que já existe
+- Não: cria a role nova a partir do ARN da nossa role
 
+Você sabe se a MX3 já tem a sfg-connect-direct-MX3-x-account-role criada na
+conta da Hubble, de algum fluxo anterior? Testei em dev e deu AccessDenied no
+AssumeRole, então imagino que não, mas queria confirmar antes de marcar "Não".
 
 
 

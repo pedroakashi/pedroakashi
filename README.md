@@ -1,13 +1,133 @@
-Well, bom dia! Vou abrir o RITM para a Squad Hubble liberar o acesso da nossa
-Lambda de captura (mx3-captura-sftp-dev) ao FTF em dev.
 
-O formulário pergunta "Role já existente?":
-- Sim: só altera uma role que já existe
-- Não: cria a role nova a partir do ARN da nossa role
+import json
+import os
+import urllib.parse
 
-Você sabe se a MX3 já tem a sfg-connect-direct-MX3-x-account-role criada na
-conta da Hubble, de algum fluxo anterior? Testei em dev e deu AccessDenied no
-AssumeRole, então imagino que não, mas queria confirmar antes de marcar "Não".
+import boto3
+from boto3.s3.transfer import TransferConfig
+
+HUBBLE_ROLE_ARN = os.environ["HUBBLE_ROLE_ARN"]          # role criada na Conta Hubble
+SFG_BUCKET_RECEIVE = os.environ["SFG_BUCKET_RECEIVE"]    # b2b-receive-<amb>
+SFG_PREFIX = os.environ["SFG_PREFIX"]                    # SUA-SIGLA
+BUCKET_ENTRADA = os.environ["BUCKET_ENTRADA"]            # sua-sigla-sftp-entrada-<amb>
+TRANSFORMADORA = os.environ.get("TRANSFORMADORA_FUNCTION", "").strip()  # vazio = não chama a transformadora
+
+sts = boto3.client("sts")
+ls3 = boto3.client("s3")          # S3 da nossa conta
+lambda_client = boto3.client("lambda")
+
+# cópia em partes (multipart) para arquivos grandes
+transfer_config = TransferConfig(
+    multipart_threshold=64 * 1024 * 1024,
+    multipart_chunksize=64 * 1024 * 1024,
+    max_concurrency=10,
+)
+
+
+def cliente_s3_hubble():
+    """Assume a role da Conta Hubble e devolve um client S3 com essas credenciais."""
+    login = sts.assume_role(
+        RoleArn=HUBBLE_ROLE_ARN,
+        RoleSessionName="captura_sftp_lambda",
+    )
+    cred = login["Credentials"]
+    return boto3.client(
+        "s3",
+        aws_access_key_id=cred["AccessKeyId"],
+        aws_secret_access_key=cred["SecretAccessKey"],
+        aws_session_token=cred["SessionToken"],
+    )
+
+
+def extrair_arquivos(record):
+    """
+    Lê a mensagem da SQS e devolve [(bucket, key), ...].
+
+    A mensagem pode chegar como:
+      - envelope do SNS (Type=Notification) com o evento do S3 dentro de "Message"
+      - evento do S3 direto
+    O formato exato do SNS da Hubble deve ser confirmado no 1º teste
+    (o JSON bruto é logado quando não for reconhecido).
+    """
+    body = json.loads(record["body"])
+
+    if body.get("Type") == "Notification" and "Message" in body:
+        body = json.loads(body["Message"])
+
+    if body.get("Event") == "s3:TestEvent":
+        print("[INFO] s3:TestEvent recebido - ignorando")
+        return []
+
+    arquivos = []
+    for r in body.get("Records", []):
+        if "s3" in r:
+            bucket = r["s3"]["bucket"]["name"]
+            key = urllib.parse.unquote_plus(r["s3"]["object"]["key"])
+            arquivos.append((bucket, key))
+
+    if not arquivos:
+        raise ValueError("Formato de mensagem não reconhecido: " + json.dumps(body)[:2000])
+
+    return arquivos
+
+
+def copiar_para_entrada(rs3, bucket, key):
+    """Copia o arquivo do bucket da Hubble para o nosso bucket de entrada (mesma key)."""
+    response = rs3.get_object(Bucket=bucket, Key=key)
+    print("[INFO] recebendo arquivo '{0}' modificado em {1} ({2} bytes)".format(
+        key, response["LastModified"], response["ContentLength"]))
+
+    ls3.upload_fileobj(
+        Fileobj=response["Body"],
+        Bucket=BUCKET_ENTRADA,
+        Key=key,
+        Config=transfer_config,
+    )
+    # metadados gravados pelo FTF (ex.: mailbox / product), se existirem
+    return response.get("Metadata", {})
+
+
+def chamar_transformadora(key, metadata):
+    """Invoca a transformadora de forma SÍNCRONA (RequestResponse)."""
+    resp = lambda_client.invoke(
+        FunctionName=TRANSFORMADORA,
+        InvocationType="RequestResponse",
+        Payload=json.dumps({"bucket": BUCKET_ENTRADA, "key": key, "metadata": metadata}),
+    )
+    payload = json.loads(resp["Payload"].read() or "{}")
+    if resp.get("FunctionError"):
+        raise RuntimeError("Transformadora falhou: {0}".format(payload))
+    print("[INFO] transformadora OK: {0}".format(payload))
+
+
+def lambda_handler(event, context):
+    rs3 = cliente_s3_hubble()
+    falhas = []
+
+    for record in event.get("Records", []):
+        try:
+            for bucket, key in extrair_arquivos(record):
+                if bucket != SFG_BUCKET_RECEIVE:
+                    print("[WARN] bucket inesperado '{0}' - ignorando".format(bucket))
+                    continue
+                if not key.startswith(SFG_PREFIX + "/") or key.endswith("/"):
+                    print("[WARN] key fora da pasta da sigla ou é pasta: '{0}' - ignorando".format(key))
+                    continue
+
+                metadata = copiar_para_entrada(rs3, bucket, key)
+                print("[INFO] arquivo copiado para s3://{0}/{1}".format(BUCKET_ENTRADA, key))
+
+                if TRANSFORMADORA:
+                    chamar_transformadora(key, metadata)
+                else:
+                    print("[INFO] TRANSFORMADORA_FUNCTION vazia - transformadora nao chamada (fase 1)")
+
+        except Exception as e:
+            print("[ERROR] mensagem {0}: {1}".format(record.get("messageId"), e))
+            falhas.append({"itemIdentifier": record["messageId"]})
+
+    # só as mensagens com erro voltam para a fila (ReportBatchItemFailures)
+    return {"batchItemFailures": falhas}
 
 
 

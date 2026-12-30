@@ -1,35 +1,23 @@
+# Development Environment Configuration
+env = "dev"
 
-# Outputs da fila SQS da captura SFTP
+# Parameter Store Configuration
+parameter_value       = "development-test-value"
+parameter_description = "Parameter for development environment testing"
+parameter_type        = "String"
 
-output "queue_name" {
-  description = "Nome da fila SQS"
-  value       = aws_sqs_queue.captura_sftp.name
-}
+# Default Tags Configuration
+tech_team_email     = "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
+owner_contact_email = "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
 
-output "queue_arn" {
-  description = "ARN da fila SQS (vai no gatilho da Lambda e para a Hubble)"
-  value       = aws_sqs_queue.captura_sftp.arn
-}
-
-output "queue_url" {
-  description = "URL da fila SQS"
-  value       = aws_sqs_queue.captura_sftp.id
-}
-
-# AWS Account Information
-
-output "aws_account_id" {
-  description = "AWS Account ID where resources are created"
-  value       = data.aws_caller_identity.current.account_id
-}
-
-# Environment information
-
-output "environment" {
-  description = "Environment where the resources are deployed"
-  value       = var.env
-}
-
+###########################################################################
+# SQS da captura SFTP
+###########################################################################
+queue_name                 = "mx3-captura-sftp-dev"
+visibility_timeout_seconds = 5400   # 90 min (6x o timeout de 900 s da Lambda)
+message_retention_seconds  = 345600 # 4 dias
+hubble_sns_topic_arn       = ""     # preencher com o ARN do SNS do FTF (dev) quando a Hubble passar
+subscribe_hubble_sns       = false
 
 
 

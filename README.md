@@ -1,24 +1,38 @@
-# Development Environment Configuration
-env = "dev"
+######################################
+# Parametros obrigatorios NAO ALTERAR
+######################################
 
-# Parameter Store Configuration
-parameter_value       = "development-test-value"
-parameter_description = "Parameter for development environment testing"
-parameter_type        = "String"
+env    = "dev"
+region = "sa-east-1"
 
-# Default Tags Configuration
-tech_team_email     = "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
-owner_contact_email = "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
+description             = "KMS key to be used in the IFaaS"
+alias                   = "alias/mx3-captura-sftp-dev"
+deletion_window_in_days = 10
+enable_key_rotation     = true
 
-###########################################################################
-# SQS da captura SFTP
-###########################################################################
-queue_name                 = "mx3-captura-sftp-dev"
-visibility_timeout_seconds = 5400   # 90 min (6x o timeout de 900 s da Lambda)
-message_retention_seconds  = 345600 # 4 dias
-hubble_sns_topic_arn       = ""     # preencher com o ARN do SNS do FTF (dev) quando a Hubble passar
-subscribe_hubble_sns       = false
+tags = {
+    Environment         = "dev"
+    Automation          = "Terraform"
+    tech-team-email     = "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
+    owner-contact-email = "CRTRTProdOpsNovosProdutos@correio.itau.com.br"
+    FeatureName         = "mx3-captura-sftp"
+    kms_type            = "internal"
+}
 
+######################################
+# Parametros para o deploy do SQS
+######################################
+
+sqsname                        = "mx3-captura-sftp-dev"  ## Nome do SQS na sua conta
+account_id                     = 338890946726            ## Conta de desenvolvimento (Tesourariamurex)
+account_id_sns                 = 645236067732            ## NAO ALTERAR (conta Hubble dev)
+
+######################################
+# TAGs necessarias
+######################################
+
+
+sqs_data_classification = "Interna"    # Os valores permitidos sao: "Restrita", "Interna", "Confidencial", "Publica"
 
 
 

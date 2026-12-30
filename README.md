@@ -1,3 +1,61 @@
+
+# Outputs da fila SQS da captura SFTP
+
+output "queue_name" {
+  description = "Nome da fila SQS"
+  value       = aws_sqs_queue.captura_sftp.name
+}
+
+output "queue_arn" {
+  description = "ARN da fila SQS (vai no gatilho da Lambda e para a Hubble)"
+  value       = aws_sqs_queue.captura_sftp.arn
+}
+
+output "queue_url" {
+  description = "URL da fila SQS"
+  value       = aws_sqs_queue.captura_sftp.id
+}
+
+# AWS Account Information
+
+output "aws_account_id" {
+  description = "AWS Account ID where resources are created"
+  value       = data.aws_caller_identity.current.account_id
+}
+
+# Environment information
+
+output "environment" {
+  description = "Environment where the resources are deployed"
+  value       = var.env
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 # SQS da captura SFTP no repositório criado pelo IU Pipes
 
 Repositório: `itau-mx3-infra-itau-mx3-infra-sqscaptura-sftp` · Branch: `feature/sqs-captura` · Conta dev: `338890946726`
